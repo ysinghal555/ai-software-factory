@@ -1,7 +1,7 @@
 # AI Software Factory — Operator Guide
 
 **Date:** 2026-12-11  
-**Factory root:** `C:\Users\yash.singhal_coditas\ai-software-factory`  
+**Factory root:** `C:\Users\<user>\ai-software-factory`  
 **Model:** Nemotron 3.5 Super VL 120B A12B (NVIDIA NIM)  
 **Platform:** Windows (PowerShell)
 
@@ -28,7 +28,7 @@ No `pip install` is required for the factory itself. Project test frameworks use
 
 1. Open PowerShell or Windows CMD in the factory root:
    ```
-   cd C:\Users\yash.singhal_coditas\ai-software-factory
+   cd C:\Users\<user>\ai-software-factory
    ```
 
 2. Confirm `NVIDIA_API_KEY` is set (do NOT print the value):
@@ -195,14 +195,14 @@ Actual test execution is performed against the project repository using the proj
 - No destructive database commands (`DROP`, `DELETE` on production data).
 - No secrets/tokens written to logs or reports.
 - No blind dependency installation.
-- Potato auth / Sunset UI applied ONLY to Coditas internal applications; never auto-injected into external/unknown projects.
+- Potato auth / Sunset UI applied ONLY to organisation-internal applications; never auto-injected into external/unknown projects.
 
 ---
 
 ## Windows CMD Command Quick Reference
 
 ```cmd
-cd /d C:\Users\yash.singhal_coditas\ai-software-factory
+cd /d C:\Users\<user>\ai-software-factory
 python factory/core/cli.py init
 python factory/core/cli.py build "Your problem statement" ./workspaces/my-app
 python factory/core/cli.py status

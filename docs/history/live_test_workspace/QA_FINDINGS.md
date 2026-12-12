@@ -2,7 +2,7 @@
 
 **QA Subagent:** ses_d9b611f15ffeGkTwLoFq9GONK7 (real OpenCode subagent execution)  
 **Test Command:** `python -m unittest discover tests -v`  
-**Working Directory:** `C:\Users\yash.singhal_coditas\ai-software-factory\live_test_workspace`  
+**Working Directory:** `C:\Users\<user>\ai-software-factory\live_test_workspace`  
 **Test Framework:** Python `unittest` (stdlib)  
 **Execution Timestamp:** 2026-12-11  
 **Exit Code:** 0  

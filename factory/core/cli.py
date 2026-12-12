@@ -567,11 +567,17 @@ def build_parser() -> argparse.ArgumentParser:
     p = proj(P("heartbeat", cmd_heartbeat, "heartbeat show|once|start|stop"))
     p.add_argument("action", choices=["show", "once", "start", "stop"], nargs="?", default="show")
     p.add_argument("--no-usage", action="store_true")
+    # Event-day commands: board reporting, git, checks, issues, UI kit, trail
+    from floor import commands as floor_commands
+    floor_commands.register(sub)
     return ap
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
+    from floor import commands as floor_commands
+    if args.command in floor_commands.COMMANDS:
+        return floor_commands.dispatch(args)
     state = FactoryState(fconfig.db_path())
     ctx = C.Ctx(state)
     t0 = time.time()

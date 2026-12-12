@@ -1,7 +1,7 @@
 # AI Software Factory — Failure Recovery Guide
 
 **Date:** 2026-12-11  
-**Factory root:** `C:\Users\yash.singhal_coditas\ai-software-factory`
+**Factory root:** `C:\Users\<user>\ai-software-factory`
 
 This guide explains common failures, how the factory detects and records them, how to recover, and when to escalate.
 

@@ -1,7 +1,7 @@
 # Task Management Application — Requirements Document
 
 **Workspace:** `live_test_workspace/` (disposable test workspace)
-**Factory root:** `C:\Users\yash.singhal_coditas\ai-software-factory`
+**Factory root:** `C:\Users\<user>\ai-software-factory`
 **Recommended runtime:** Python 3.12.10 + `unittest` (stdlib, no install required)
 **Status:** Draft for review — subagent execution (Business Analyst)
 

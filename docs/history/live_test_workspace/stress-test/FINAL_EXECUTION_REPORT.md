@@ -4,7 +4,7 @@
 **Date:** 2026-12-11  
 **Harness:** OpenCode  
 **Model:** Nemotron 3.5 Super VL 120B A12B (NVIDIA NIM)  
-**Factory Root:** `C:\Users\yash.singhal_coditas\ai-software-factory`  
+**Factory Root:** `C:\Users\<user>\ai-software-factory`  
 **Test Workspace:** `live_test_workspace/stress-test/` (disposable test workspace)  
 **Source Repository (existing, read-only):** `simulation/existing-repo/`  
 **Implementation Workspace (disposable copy):** `live_test_workspace/stress-test/repo-copy/`  
