@@ -1,0 +1,41 @@
+# AI Software Factory — gitignore
+
+# State & runtime (never commit)
+factory/state/*.db
+factory/state/*.db-wal
+factory/state/*.db-shm
+factory/state/events.jsonl
+
+# Workspaces (isolated per-project; local only)
+workspaces/**
+
+# Logs
+*.log
+factory/**/logs/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.tox/
+.venv/
+venv/
+
+# Node
+node_modules/
+package-lock.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets (never commit)
+.secrets/
+*.key
+*.pem
+
+# Local databases and env files
+*.db
+.env
+.env.*

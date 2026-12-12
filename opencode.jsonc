@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "factory": {
+    "id": "ai-software-factory",
+    "name": "Autonomous AI Software Factory",
+    "version": "0.1.0",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "provider": "nvidia-nim",
+    "primary_agent": "factory-orchestrator",
+    "orchestration_engine": "factory/core/cli.py",
+    "state_db": "factory/state/factory.db",
+    "event_log": "factory/state/events.jsonl",
+    "workspaces_dir": "workspaces"
+  },
+  "provider": {
+    "nvidia": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "NVIDIA NIM",
+      "options": {
+        "baseURL": "https://integrate.api.nvidia.com/v1",
+        "apiKey": "{env:NVIDIA_API_KEY}"
+      },
+      "models": {
+        "nvidia/nemotron-3.5-lightning-30b-a3b": { "name": "Nemotron 3.5 Lightning 30B" },
+        "nvidia/nemotron-3-ultra-550b-a55b": { "name": "Nemotron 3 Ultra 550B" }
+      }
+    }
+  },
+  "safety": {
+    "no_commit_without_auth": true,
+    "no_remote_push": true,
+    "no_destructive_db": true,
+    "no_secret_logging": true
+  },
+  "reporting": {
+    "enabled": false,
+    "interval_seconds": 60,
+    "local_event_log": true,
+    "retry_backoff": "bounded_exponential"
+  }
+}
