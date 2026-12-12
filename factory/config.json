@@ -1,7 +1,14 @@
 {
   "_comment": "Non-secret factory configuration. Secrets (API keys, FACTORY_FLOOR_TOKEN) come from environment variables only.",
-  "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
-  "fallback_models": ["nvidia/mistralai/mistral-large-4-1t-a52b", "nvidia/minimaxai/minimax-m3.1-flash", "openrouter/deepseek/deepseek-v4.1-flash-1017", "buildathon/qwen3-coder-next"],
+  "model": "openrouter/deepseek/deepseek-v4.1-flash",
+  "fallback_models": ["openrouter/z-ai/glm-5.3-flash", "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/mistralai/mistral-large-4-1t-a52b", "nvidia/minimaxai/minimax-m3.1-flash", "buildathon/qwen3-coder-next"],
+  "agent_models": {
+    "_comment": "Planning and judgement roles use the strongest model; builders use the default (fast) model. Each still falls back along fallback_models.",
+    "business-analyst": "nvidia/mistralai/mistral-large-4-1t-a52b",
+    "solution-architect": "nvidia/mistralai/mistral-large-4-1t-a52b",
+    "code-reviewer": "nvidia/mistralai/mistral-large-4-1t-a52b",
+    "independent-validator": "nvidia/mistralai/mistral-large-4-1t-a52b"
+  },
   "supervisor": {
     "max_iterations": 120,
     "max_wall_clock_minutes": 300,

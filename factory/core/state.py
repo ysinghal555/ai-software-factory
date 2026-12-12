@@ -197,6 +197,7 @@ class FactoryState:
             "floor_pipeline_sent": "INTEGER DEFAULT 0",
             "floor_done_sent": "INTEGER DEFAULT 0",
             "floor_endpoint": "TEXT",
+            "in_place": "INTEGER DEFAULT 0",
             "usage_baseline": "TEXT",
             "usage_stream": "TEXT",
             "usage_last": "TEXT",

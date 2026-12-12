@@ -322,6 +322,69 @@ class SupervisorTests(unittest.TestCase):
         sup.run()
         self.assertEqual(calls[:2], ["openrouter/x", "buildathon/y"])  # no retries on an empty balance
 
+    def test_in_place_mode_builds_inside_an_existing_repo_and_pushes_to_its_origin(self):
+        import subprocess as sp
+        from core import commands as C
+        g = lambda cwd, *a: sp.run(["git", *a], cwd=cwd, capture_output=True, text=True, check=True).stdout
+        remote = os.path.join(self.tmp, "fork.git")
+        sp.run(["git", "init", "-q", "--bare", "-b", "main", remote], check=True)
+        repo = os.path.join(self.tmp, "tankwise")
+        os.makedirs(repo)
+        g(repo, "init", "-q", "-b", "main")
+        g(repo, "config", "user.email", "dev@example.com"); g(repo, "config", "user.name", "dev")
+        with open(os.path.join(repo, ".gitignore"), "w") as f:
+            f.write("node_modules\n")
+        with open(os.path.join(repo, "index.ts"), "w") as f:
+            f.write("export const x = 1\n")
+        g(repo, "add", "-A"); g(repo, "commit", "-qm", "existing code")
+        g(repo, "remote", "add", "origin", remote); g(repo, "push", "-q", "origin", "main")
+        self.ctx.cfg["git"]["enabled"] = True
+        os.environ["FACTORY_GIT_NAME"] = "factory-bot"
+        os.environ["FACTORY_GIT_EMAIL"] = "factory-bot@users.noreply.github.com"
+        before = sorted(os.listdir(self.tmp))
+        pid = C.build(self.ctx, "Add a fuel log page to the app.", repo, heartbeat=False, in_place=True)["project_id"]
+        p = self.state.get_project(pid)
+        self.assertEqual(os.path.normcase(p["workspace_path"]), os.path.normcase(repo))  # no copy
+        self.assertEqual(sorted(os.listdir(self.tmp)), before)                         # nothing new created
+        self.assertEqual(p["slug"], "tankwise")
+        self.assertEqual(open(os.path.join(repo, ".gitignore")).read(), "node_modules\n")  # untouched
+        self.assertIn(".factory/", open(os.path.join(repo, ".git", "info", "exclude")).read())
+        log = g(remote, "log", "--format=%an|%s", "main").splitlines()
+        self.assertEqual(log[0], "factory-bot|chore(intake): tankwise - problem statement")  # pushed to origin
+        self.assertEqual(log[1], "dev|existing code")
+        ok, errs = self.ctx.lc.evaluate(pid, "intake")
+        self.assertTrue(ok, errs)  # no AI naming step needed
+        self.assertIn("EXISTING CODEBASE", self.ctx.lc._existing_note(pid))
+        self.assertEqual(self.ctx.lc._existing_note(self.pid), "")  # normal projects unchanged
+
+    def test_roles_use_their_model_with_fallback_and_explicit_choice_wins(self):
+        from runner.supervisor import Supervisor
+        cfg = self.ctx.cfg
+        cfg["model"] = "fast/coder"
+        cfg["fallback_models"] = ["backup/x"]
+        cfg["agent_models"] = {"business-analyst": "strong/planner", "code-reviewer": "strong/planner"}
+        seen = []
+
+        def runner(agent, model, message, log, title, timeout, cwd):
+            seen.append((agent, model))
+            if model == "strong/planner" and agent == "code-reviewer":
+                return {"exit_code": 1, "provider_error": True, "quota_error": True, "usage": {},
+                        "errors": ["provider.quota requires more credits"]}
+            return {"provider_error": False, "usage": {}}
+
+        sup = Supervisor(self.ctx, self.pid, "fast/coder", runner=runner, sleep=lambda s: None)
+        sup._agent("business-analyst", "m", 1, "spec")
+        sup._agent("backend-engineer", "m", 2, "build")
+        sup._agent("code-reviewer", "m", 3, "review")        # strong model out of credit -> fallback
+        sup._agent("business-analyst", "m", 4, "spec again")  # dead model skipped from now on
+        self.assertEqual(seen, [("business-analyst", "strong/planner"), ("backend-engineer", "fast/coder"),
+                                ("code-reviewer", "strong/planner"), ("code-reviewer", "fast/coder"),
+                                ("business-analyst", "fast/coder")])
+        seen.clear()
+        picked = Supervisor(self.ctx, self.pid, "user/choice", runner=runner, sleep=lambda s: None)
+        picked._agent("business-analyst", "m", 1, "spec")
+        self.assertEqual(seen, [("business-analyst", "user/choice")])  # explicit model for every role
+
 
 if __name__ == "__main__":
     unittest.main()

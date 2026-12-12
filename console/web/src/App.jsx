@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   Alert, AlertDescription, AlertTitle, Badge, Button, Card, CardContent, CardDescription, CardFooter,
-  CardHeader, CardTitle, CodeBlock, Empty, EmptyDescription, EmptyHeader, EmptyTitle, Field, FieldDescription,
+  CardHeader, CardTitle, Checkbox, CodeBlock, Empty, EmptyDescription, EmptyHeader, EmptyTitle, Field, FieldDescription,
   FieldGroup, FieldLabel, Grid, GridItem, Input, Page, PageHeader, Progress, Section, Select, SelectContent,
   SelectItem, SelectTrigger, SelectValue, Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader,
   SheetTitle, Stack, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea,
@@ -53,7 +53,7 @@ function statusBadge(status) {
   return <Badge variant={variant}>{status || "unknown"}</Badge>
 }
 
-function Settings({ models, model, setModel, apiKey, setApiKey, serverKeySet, push, setPush }) {
+function Settings({ models, model, setModel, apiKey, setApiKey, serverKeySet, push, setPush, existing, setExisting, target }) {
   return (
     <Card>
       <CardHeader>
@@ -82,9 +82,23 @@ function Settings({ models, model, setModel, apiKey, setApiKey, serverKeySet, pu
             </FieldDescription>
           </Field>
           <Field orientation="horizontal">
-            <Switch id="push" checked={push} onCheckedChange={setPush} />
-            <FieldLabel htmlFor="push">Create GitHub repo and push</FieldLabel>
+            <Checkbox id="existing" checked={existing} disabled={!target.configured}
+              onCheckedChange={(v) => setExisting(v === true)} />
+            <FieldLabel htmlFor="existing">
+              Build on the existing repo{target.configured ? ` (${target.name})` : ""}
+            </FieldLabel>
           </Field>
+          <FieldDescription>
+            {target.configured
+              ? `Builds the feature inside ${target.path} and pushes to ${target.origin} (${target.branch}).`
+              : "No existing repo configured (FACTORY_TARGET_REPO in .env)."}
+          </FieldDescription>
+          {!existing && (
+            <Field orientation="horizontal">
+              <Switch id="push" checked={push} onCheckedChange={setPush} />
+              <FieldLabel htmlFor="push">Create GitHub repo and push</FieldLabel>
+            </Field>
+          )}
         </FieldGroup>
       </CardContent>
     </Card>
@@ -319,6 +333,8 @@ export default function App() {
   const [model, setModel] = useState("")
   const [serverKeySet, setServerKeySet] = useState({})
   const [apiKey, setApiKey] = useState("")
+  const [existing, setExisting] = useState(false)
+  const [target, setTarget] = useState({ configured: false })
   const [push, setPush] = useState(false)
   const [projects, setProjects] = useState([])
   const [buildId, setBuildId] = useState(null)
@@ -333,6 +349,7 @@ export default function App() {
 
   useEffect(() => {
     api("/models").then((m) => { setModels(m.models); setModel(m.default); setServerKeySet(m.server_key_set) })
+    api("/target").then(setTarget).catch(() => {})
       .catch((e) => setLoadError(e.message))
     refresh()
     const t = setInterval(refresh, 5000)
@@ -342,7 +359,7 @@ export default function App() {
   const startBuild = async (problem) => {
     setBusy(true); setError("")
     try {
-      const r = await api("/builds", { method: "POST", body: JSON.stringify({ problem, model, api_key: apiKey || null, push }) })
+      const r = await api("/builds", { method: "POST", body: JSON.stringify({ problem, model, api_key: apiKey || null, push, existing_repo: existing }) })
       setBuildId(r.build_id)
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
@@ -361,7 +378,7 @@ export default function App() {
       )}
       <Grid>
         <GridItem span={4}>
-          <Settings models={models} model={model} setModel={setModel} apiKey={apiKey} setApiKey={setApiKey} serverKeySet={serverKeySet} push={push} setPush={setPush} />
+          <Settings models={models} model={model} setModel={setModel} apiKey={apiKey} setApiKey={setApiKey} serverKeySet={serverKeySet} push={push} setPush={setPush} existing={existing} setExisting={setExisting} target={target} />
         </GridItem>
         <GridItem span={8}>
           <NewBuild onStart={startBuild} busy={busy} error={error} />

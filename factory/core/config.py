@@ -23,8 +23,9 @@ _PACKAGE_DIR = os.path.dirname(_CORE_DIR)          # .../factory
 _DEFAULT_ROOT = os.path.dirname(_PACKAGE_DIR)       # .../ai-software-factory
 
 DEFAULTS: Dict[str, Any] = {
-    "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
-    "fallback_models": ["nvidia/mistralai/mistral-large-4-1t-a52b", "nvidia/minimaxai/minimax-m3.1-flash", "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "model": "openrouter/deepseek/deepseek-v4.1-flash",
+    "fallback_models": ["openrouter/z-ai/glm-5.3-flash", "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+                        "nvidia/mistralai/mistral-large-4-1t-a52b", "nvidia/minimaxai/minimax-m3.1-flash",
                         "buildathon/qwen3-coder-next"],
     "supervisor": {
         "max_iterations": 120,

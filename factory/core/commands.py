@@ -49,13 +49,20 @@ class Ctx:
 # ======================================================================= project setup
 
 def build(ctx: Ctx, problem: str, repo: Optional[str], heartbeat: bool = True,
-          model: Optional[str] = None) -> Dict[str, Any]:
+          model: Optional[str] = None, in_place: bool = False) -> Dict[str, Any]:
     from vcs.naming import fallback_slug
     st = ctx.state
     pid = f"proj_{uuid.uuid4().hex[:10]}"
-    ws = os.path.join(fconfig.workspaces_dir(), pid)
-    os.makedirs(ws, exist_ok=True)
-    if repo:
+    if in_place:
+        # Existing-repo mode: the feature is built INSIDE this repository (e.g. the team's fork
+        # the organisers review) and pushed to its own `origin`; nothing is copied or created.
+        if not repo or not os.path.isdir(os.path.join(os.path.abspath(repo), ".git")):
+            raise FileNotFoundError(f"--in-place needs an existing git repository: {repo}")
+        ws = repo = os.path.abspath(repo)
+    else:
+        ws = os.path.join(fconfig.workspaces_dir(), pid)
+        os.makedirs(ws, exist_ok=True)
+    if repo and not in_place:
         repo = os.path.abspath(repo)
         if not os.path.isdir(repo):
             raise FileNotFoundError(f"repository path not found: {repo}")
@@ -65,7 +72,9 @@ def build(ctx: Ctx, problem: str, repo: Optional[str], heartbeat: bool = True,
     with open(os.path.join(ws, "PROBLEM_STATEMENT.txt"), "w", encoding="utf-8") as f:
         f.write(problem)
     st.create_project(pid, fallback_slug(problem), problem, ws, repo)
-    st.update_project(pid, model=model or ctx.cfg["model"])
+    st.update_project(pid, model=model or ctx.cfg["model"], in_place=1 if in_place else 0)
+    if in_place:
+        _adopt_existing_repo(ctx, pid, ws)
     st.set_phase(pid, "intake", "in_progress")
     st.record_event(pid, "project_started", {"workspace": ws, "repo_path": repo})
     st.set_activity(pid, "Intake: project created, problem statement preserved", "working")
@@ -78,6 +87,49 @@ def build(ctx: Ctx, problem: str, repo: Optional[str], heartbeat: bool = True,
         from observability import heartbeat as hbmod
         hb = hbmod.ensure_running(pid)
     return {"project_id": pid, "workspace": ws, "pipeline": pipeline, "heartbeat": hb}
+
+
+def _adopt_existing_repo(ctx: Ctx, pid: str, ws: str) -> None:
+    """Intake for an existing repo, deterministic: keep its name and `origin`, commit as the
+    factory's own git identity (repo-local config only), keep factory logs out of git via
+    .git/info/exclude (the repo's own .gitignore is not touched), never create a new repo."""
+    import subprocess as sp
+    g = lambda *a: sp.run(["git", *a], cwd=ws, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace")
+    name = os.path.basename(ws.rstrip("\\/")).lower()
+    url = g("remote", "get-url", "origin").stdout.strip()
+    branch = g("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    ident_name = os.environ.get("FACTORY_GIT_NAME") or _dotenv("FACTORY_GIT_NAME") or "factory-bot"
+    ident_mail = (os.environ.get("FACTORY_GIT_EMAIL") or _dotenv("FACTORY_GIT_EMAIL")
+                  or "factory-bot@users.noreply.github.com")
+    g("config", "user.name", ident_name)
+    g("config", "user.email", ident_mail)
+    excl = os.path.join(ws, ".git", "info", "exclude")
+    os.makedirs(os.path.dirname(excl), exist_ok=True)
+    have = open(excl, encoding="utf-8").read() if os.path.isfile(excl) else ""
+    with open(excl, "a", encoding="utf-8") as f:
+        for line in (".factory/", ".venv/", "__pycache__/"):
+            if line not in have:
+                f.write(("\n" if have and not have.endswith("\n") else "") + line + "\n")
+                have += line + "\n"
+    repo_url = url[:-4] if url.endswith(".git") else url
+    ctx.state.update_project(pid, slug=name, name=name, repo_url=repo_url or None,
+                             description=f"Feature built on the existing {name} repository")
+    ctx.state.set_activity(pid, f"Existing repo '{name}' on branch {branch}; pushes go to its origin")
+    ctx.audit.log("factory", "repo.adopt", pid, result={"repo": ws, "origin": repo_url, "branch": branch,
+                                                         "identity": ident_name})
+    ctx.lc.commit(pid, f"chore(intake): {name} - problem statement", paths=["PROBLEM_STATEMENT.txt"])
+
+
+def _dotenv(key: str) -> Optional[str]:
+    try:
+        for line in open(os.path.join(fconfig.factory_root(), ".env"), encoding="utf-8"):
+            k, _, v = line.strip().partition("=")
+            if k.strip() == key and v.strip():
+                return v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return None
 
 
 def capture_usage_baseline(ctx: Ctx, pid: str) -> None:

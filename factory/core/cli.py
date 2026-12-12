@@ -172,7 +172,9 @@ def cmd_run(args, ctx: C.Ctx) -> int:
     else:
         if not args.problem:
             raise SystemExit("run needs a problem statement (or --resume --project P)")
-        pid = C.build(ctx, args.problem, args.repo, heartbeat=True, model=args.model)["project_id"]
+        repo = args.in_place or args.repo
+        pid = C.build(ctx, args.problem, repo, heartbeat=True, model=args.model,
+                      in_place=bool(args.in_place))["project_id"]
         print(f"PROJECT_ID={pid}", flush=True)
     model = fconfig.resolve_model(args.model or (ctx.state.get_project(pid) or {}).get("model"), ctx.cfg)
     res = supervisor.Supervisor(ctx, pid, model, max_iterations=args.max_iterations).run()
@@ -517,6 +519,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("repo", nargs="?")
     p.add_argument("--model")
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--in-place", metavar="REPO",
+                   help="build the feature inside this existing git repo and push to its origin")
     p.add_argument("--max-iterations", type=int)
     proj(p)
     p = proj(P("next", cmd_next, "advance gates and print the single next action"))

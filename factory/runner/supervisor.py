@@ -202,6 +202,12 @@ class Supervisor:
         self.retry_base = float(sv.get("provider_retry_base_seconds", 15))
         self.models = [model] + [m for m in self.cfg.get("fallback_models") or [] if m != model]
         self.model_idx = 0
+        self._cur: Optional[str] = None
+        self.dead_models: set = set()  # failed for good this run (provider down / key / credit)
+        # Per-role models apply only when the run uses the factory's default model; a model the
+        # person picked explicitly is used for every role.
+        self.agent_models = (dict(self.cfg.get("agent_models") or {})
+                             if model == self.cfg.get("model") else {})
         self.runner = runner
         self.sleep = sleep
         self.human_wait = float(sv.get("human_wait_minutes", 120)) * 60
@@ -216,7 +222,17 @@ class Supervisor:
 
     @property
     def model(self) -> str:
-        return self.models[self.model_idx]
+        return self._cur or self.models[self.model_idx]
+
+    def _chain_for(self, agent: str) -> List[str]:
+        """The role's preferred model first (planning/judgement roles get the strongest model,
+        builders the fast one), then the run's fallback chain; models that failed for good are
+        skipped. Never empty: the last resort is always tried."""
+        chain: List[str] = []
+        for m in ([self.agent_models.get(agent)] if self.agent_models.get(agent) else []) + self.models:
+            if m and m not in chain and m not in self.dead_models:
+                chain.append(m)
+        return chain or [self.models[-1]]
 
     def log(self, action: str, **kw) -> None:
         self.ctx.audit.log("supervisor", action, self.pid, **kw)
@@ -367,6 +383,9 @@ class Supervisor:
                done_check: Optional[Callable[[], bool]] = None) -> Dict[str, Any]:
         """Run an agent session with provider retry/backoff and model fallback."""
         attempt = 0
+        chain = self._chain_for(agent)
+        ci = 0
+        self._cur = chain[0]
         while True:
             log = os.path.join(self.ws, ".factory", "logs", "opencode", f"iter-{it:03d}-{agent}-{attempt}.jsonl")
             self.st.set_activity(self.pid, f"{label} ({agent}, {self.model.split('/')[-1]})"[:200])
@@ -386,10 +405,14 @@ class Supervisor:
             if res.get("auth_error") or res.get("quota_error"):
                 attempt = self.retry_attempts  # a rejected key / empty balance never recovers by waiting
             if attempt >= self.retry_attempts:
-                if self.model_idx + 1 < len(self.models):
-                    self.model_idx += 1
-                    self.st.record_event(self.pid, "model_fallback", {"to": self.model})
-                    self.log("model.fallback", args={"to": self.model})
+                if ci + 1 < len(chain):
+                    self.dead_models.add(chain[ci])
+                    ci += 1
+                    self._cur = chain[ci]
+                    if self._cur in self.models:
+                        self.model_idx = self.models.index(self._cur)
+                    self.st.record_event(self.pid, "model_fallback", {"to": self.model, "agent": agent})
+                    self.log("model.fallback", args={"to": self.model, "agent": agent})
                     attempt = 0
                     continue
                 return res

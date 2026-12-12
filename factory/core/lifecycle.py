@@ -228,11 +228,22 @@ class Lifecycle:
     def is_node(self, pid: str) -> bool:
         return os.path.isfile(os.path.join(self.ws(pid), "package.json"))
 
+    def _existing_note(self, pid: str) -> str:
+        """Existing-repo mode (--in-place / console checkbox): the feature goes INTO this app."""
+        if not self.project(pid).get("in_place"):
+            return ""
+        ws = self.ws(pid)
+        return ("\nEXISTING CODEBASE: " + ws + " is an existing application that already works. Before "
+                "writing anything, read its README/docs, the modules, routes/pages and data model the "
+                "feature touches, and its existing tests. Build the feature INSIDE this app, in its "
+                "style and structure. Never rewrite, rename or delete existing behaviour, files or tests "
+                "unless the problem statement asks for it; every test that passes today must still pass.")
+
     def _stack_note(self, pid: str) -> str:
         """Existing repo decides the stack; no new libraries."""
         if not self.is_node(pid):
-            return ""
-        return ("\nEXISTING REPOSITORY: follow its stack, folder layout, naming and test style exactly "
+            return self._existing_note(pid)
+        return self._existing_note(pid) + ("\nEXISTING REPOSITORY: follow its stack, folder layout, naming and test style exactly "
                 "(read package.json, existing routes/pages and existing tests first). Do NOT add any "
                 "dependency that is not already in a package.json; if one is truly unavoidable, give a "
                 "one-line reason under '## Dependencies' in architecture.md. Tests use the repo's own "
@@ -706,7 +717,7 @@ class Lifecycle:
                         + self._changes_note(pid, "Keep the existing requirements and ids; add or "
                           "amend requirements for each change and put its change id (e.g. "
                           "'(CHG-1a2b3c)') in that requirement's text.")
-                        + fix),
+                        + self._existing_note(pid) + fix),
                     "then": [f"{CLI} check --project {pid} --phase analysis",
                              f"{CLI} check --project {pid} --phase challenge"]}
         if phase == "challenge":
@@ -876,7 +887,7 @@ class Lifecycle:
                     f"button/control must be wired to a handler. Do not ask questions; decide and note "
                     f"assumptions in code comments. When done, submit (the factory runs the tests "
                     f"itself):\n{CLI} task submit --project {pid} --task {t['task_id']}\n"
-                    f"If it reports failures, fix them and submit again." + extra),
+                    f"If it reports failures, fix them and submit again." + self._stack_note(pid) + extra),
                 "then": [f"{CLI} task submit --project {pid} --task {t['task_id']}"]}
 
     def _later_tasks(self, pid: str, t: Dict[str, Any]) -> str:

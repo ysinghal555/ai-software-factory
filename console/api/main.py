@@ -20,13 +20,14 @@ WEB_DIST = FACTORY_ROOT / "console" / "web" / "dist"
 CLI = FACTORY_ROOT / "factory" / "core" / "cli.py"
 # OpenCode provider/model ids (see opencode.jsonc) and the env var each provider reads its key from
 MODELS = [  # first entry = default: the factory's configured model (factory/config.json)
+    "openrouter/deepseek/deepseek-v4.1-flash",
+    "openrouter/z-ai/glm-5.3-flash",
+    "openrouter/qwen/qwen4-35b-a3b",
+    "openrouter/meta/muse-ember",
     "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
     "nvidia/mistralai/mistral-large-4-1t-a52b",
     "nvidia/minimaxai/minimax-m3.1-flash",
-    "openrouter/deepseek/deepseek-v4.1-flash-1017",
-    "openrouter/moonshotai/kimi-k3.1-pro",
     "buildathon/qwen3-coder-next",
-    "nvidia/moonshotai/kimi-k3.1-pro",
 ]
 KEY_ENV = {"nvidia": "NVIDIA_API_KEY", "buildathon": "BUILDATHON_LLM_API_KEY",
            "openrouter": "OPENROUTER_API_KEY"}
@@ -44,6 +45,7 @@ class BuildIn(BaseModel):
     model: str = MODELS[0]
     api_key: str | None = None
     push: bool = False  # create a GitHub repo and push; off for test runs
+    existing_repo: bool = False  # build inside the existing target repo (FACTORY_TARGET_REPO) and push to its origin
 
 
 class ChangeIn(BaseModel):
@@ -120,8 +122,39 @@ def models():
     return {"models": MODELS, "default": MODELS[0], "server_key_set": keys}
 
 
+def _target_repo() -> dict:
+    """The existing repo the event feature is built in: FACTORY_TARGET_REPO from .env / env."""
+    path = os.environ.get("FACTORY_TARGET_REPO") or ""
+    env_file = FACTORY_ROOT / ".env"
+    if not path and env_file.is_file():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            k, _, v = line.strip().partition("=")
+            if k.strip() == "FACTORY_TARGET_REPO":
+                path = v.strip().strip('"').strip("'")
+    if not path:
+        return {"configured": False}
+    p = Path(path) if Path(path).is_absolute() else FACTORY_ROOT / path
+    if not (p / ".git").is_dir():
+        return {"configured": False, "path": str(p), "error": "not a git repository (run setup / clone first)"}
+    git = lambda *a: subprocess.run(["git", *a], cwd=p, capture_output=True, text=True).stdout.strip()
+    return {"configured": True, "path": str(p), "name": p.name, "origin": git("remote", "get-url", "origin"),
+            "branch": git("rev-parse", "--abbrev-ref", "HEAD")}
+
+
+@app.get("/api/target")
+def target():
+    return _target_repo()
+
+
 @app.post("/api/builds", status_code=202)
 def start_build(body: BuildIn):
+    if body.existing_repo:
+        t = _target_repo()
+        if not t.get("configured"):
+            raise HTTPException(422, f"No existing repo configured: {t.get('error') or 'set FACTORY_TARGET_REPO in .env'}")
+        # pushes go to the existing repo's own origin (never a new repo)
+        return _launch(["run", "--model", body.model, "--in-place", t["path"], body.problem.strip()],
+                       body.model, body.api_key, "build", push=True)
     return _launch(["run", "--model", body.model, body.problem.strip()], body.model, body.api_key, "build", push=body.push)
 
 
