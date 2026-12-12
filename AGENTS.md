@@ -51,19 +51,24 @@ ai-software-factory/
 
 ## How to Run
 
-Commands are implemented in `.opencode/commands/` and delegate to the Python orchestration engine in `factory/core/cli.py`.
+Commands in `.opencode/commands/` drive the deterministic control plane `factory/core/cli.py`.
 
-Example (PowerShell, from `ai-software-factory/`):
 ```
 python factory/core/cli.py init
-python factory/core/cli.py build "Add a user login flow" ./workspaces/sample-app
+python factory/core/cli.py run "<problem>" [repo] [--model provider/model]   # fully autonomous
+python factory/core/cli.py next --project <id>                               # single next action
 ```
 
 ## Git Safety
 
-- `workspaces/`, `factory/state/`, logs, and `.opencode/` runtime state are gitignored.
-- Do not commit or push without explicit user authorization.
-- The factory reports git state (branch, commits, changed files) but does not push to remotes.
+- `workspaces/`, `factory/state/` and logs are gitignored in this repository.
+- **Factory repository:** do not commit or push without explicit user authorization.
+- **Generated projects:** the user has authorized the factory to create one new *private*
+  GitHub repository per project (owner in `factory/config.json`) and to commit and push
+  after every verified step (phase artifact, accepted task, verified fix). Only the factory's
+  publisher commits: agents are denied `git commit`/`git push`. Every commit is
+  secret-scanned. The factory never force-pushes or rewrites history.
+- Secrets come from environment variables only; they are redacted from every log.
 
 ## Standards Reference
 
