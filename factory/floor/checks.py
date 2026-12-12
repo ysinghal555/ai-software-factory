@@ -75,6 +75,33 @@ def commands(repo: str, cfg: Config) -> dict[str, str]:
     }
 
 
+def prepare_env(repo: str, cfg: Config) -> list[str]:
+    """The README's one-time steps, done by the factory (found live: setup failed because pnpm
+    was missing, .env did not exist and the database container was not started):
+    the declared package manager, .env from .env.example, and the repo's db:up script."""
+    import shutil
+    notes: list[str] = []
+    try:
+        with open(os.path.join(repo, "package.json"), encoding="utf-8") as fh:
+            pkg = json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        pkg = {}
+    pm = str(pkg.get("packageManager") or "")
+    if pm.startswith("pnpm@") and not shutil.which("pnpm"):
+        r = run(f"npm install -g {pm.split('+')[0]}", repo, cfg.int("FACTORY_CHECK_TIMEOUT_S"))
+        notes.append(f"installed {pm.split('+')[0]}: {'ok' if r.ok else 'FAILED'}")
+    env, example = os.path.join(repo, ".env"), os.path.join(repo, ".env.example")
+    if os.path.isfile(example) and not os.path.isfile(env):
+        shutil.copyfile(example, env)
+        notes.append(".env created from .env.example")
+    scripts = pkg.get("scripts") or {}
+    if "db:up" in scripts:
+        runner = "pnpm" if pm.startswith("pnpm") or os.path.exists(os.path.join(repo, "pnpm-lock.yaml")) else "npm run"
+        r = run(f"{runner} db:up", repo, cfg.int("FACTORY_CHECK_TIMEOUT_S"))
+        notes.append(f"db:up: {'ok' if r.ok else 'FAILED ' + r.output[-200:]}")
+    return notes
+
+
 def run_gates(repo: str, cfg: Config) -> Report:
     """Type check, tests, build: what must pass before every push."""
     cmds = commands(repo, cfg)
@@ -130,6 +157,7 @@ def fresh_clone(cfg: Config) -> str:
         ok, out = gitops.git(cfg, ["clone", "--quiet", cfg.repo, dest], tmp)
         if not ok:
             return f"clone failed: {out[-300:]}"
+        prepare_env(dest, cfg)
         cmds = commands(dest, cfg)
         for name in ("install", "db_reset"):
             if cmds[name]:

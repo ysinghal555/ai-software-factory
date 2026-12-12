@@ -259,15 +259,17 @@ def qa_run(ctx: Ctx, pid: str) -> Dict[str, Any]:
         if not e2e["ok"]:
             lc.add_defect(pid, f"Browser e2e tests failing: {e2e['failed']} failed of {e2e['collected']}",
                           "high", root_cause=e2e["tail"][-4000:], source="qa-e2e")
+        required = lc.ui_checks(pid)
         w = ui_check(ctx, pid)
-        out["ui_wiring"] = {"ok": w["ok"], "errors": w["errors"]}
-        if not w["ok"]:
+        out["ui_wiring"] = {"ok": w["ok"], "errors": w["errors"],
+                            "required": "ui_wiring" in required}
+        if not w["ok"] and "ui_wiring" in required:
             lc.add_defect(pid, "UI wiring: dead/unwired controls: " + "; ".join(w["errors"])[:200],
                           "high", root_cause="\n".join(w["errors"]), source="qa-ui-wiring")
         c = ui_crawl(ctx, pid)
         out["ui_crawl"] = {"ok": c["ok"], "controls_clicked": c.get("controls_clicked"),
-                           "failures": c.get("failures")}
-        if not c["ok"]:
+                           "failures": c.get("failures"), "required": "ui_crawl" in required}
+        if not c["ok"] and "ui_crawl" in required:
             lc.add_defect(pid, "Browser crawl: controls with no effect / console errors: "
                           + "; ".join(c.get("failures", []))[:200], "high",
                           root_cause="\n".join(c.get("failures", [])), source="qa-ui-crawl")

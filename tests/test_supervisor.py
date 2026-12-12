@@ -385,6 +385,19 @@ class SupervisorTests(unittest.TestCase):
         picked._agent("business-analyst", "m", 1, "spec")
         self.assertEqual(seen, [("business-analyst", "user/choice")])  # explicit model for every role
 
+    def test_js_rendered_apps_rely_on_browser_e2e_not_static_wiring_or_logged_out_crawl(self):
+        ws = self.state.get_project(self.pid)["workspace_path"]
+        self.assertEqual(self.ctx.lc.ui_checks(self.pid), ("e2e", "ui_wiring", "ui_crawl"))  # plain HTML
+        os.makedirs(os.path.join(ws, "apps", "web", "src"))
+        with open(os.path.join(ws, "apps", "web", "src", "Page.tsx"), "w") as f:
+            f.write("export const Page = () => <button onClick={go}>Go</button>\n")
+        self.assertEqual(self.ctx.lc.ui_checks(self.pid), ("e2e",))
+        os.makedirs(os.path.join(ws, "node_modules", "x"))  # dependencies never count
+        os.remove(os.path.join(ws, "apps", "web", "src", "Page.tsx"))
+        with open(os.path.join(ws, "node_modules", "x", "C.tsx"), "w") as f:
+            f.write("x\n")
+        self.assertEqual(self.ctx.lc.ui_checks(self.pid), ("e2e", "ui_wiring", "ui_crawl"))
+
 
 if __name__ == "__main__":
     unittest.main()

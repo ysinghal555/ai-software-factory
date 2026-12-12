@@ -237,7 +237,9 @@ class Lifecycle:
                 "writing anything, read its README/docs, the modules, routes/pages and data model the "
                 "feature touches, and its existing tests. Build the feature INSIDE this app, in its "
                 "style and structure. Never rewrite, rename or delete existing behaviour, files or tests "
-                "unless the problem statement asks for it; every test that passes today must still pass.")
+                "unless the problem statement asks for it; every test that passes today must still pass. "
+                "The environment (dependencies, .env, database) is already prepared by the factory: "
+                "only run an install yourself if you added a dependency.")
 
     def _stack_note(self, pid: str) -> str:
         """Existing repo decides the stack; no new libraries."""
@@ -352,13 +354,30 @@ class Lifecycle:
                                        "; ".join(errs[:20]) if errs else "all checks passed")
         return passed, errs
 
+    def is_spa(self, pid: str) -> bool:
+        """Screens rendered by JavaScript components (React/Vue/Svelte: .jsx/.tsx/.vue/.svelte)."""
+        skip = {"node_modules", ".git", ".factory", "dist", "build", ".venv", "coverage"}
+        for root, dirs, files in os.walk(self.ws(pid)):
+            dirs[:] = [d for d in dirs if d not in skip]
+            if any(f.endswith((".jsx", ".tsx", ".vue", ".svelte")) for f in files):
+                return True
+        return False
+
+    def ui_checks(self, pid: str) -> Tuple[str, ...]:
+        """UI evidence required for a UI project. Static HTML apps: browser e2e + static wiring
+        check + logged-out crawl (they catch unwired buttons). JS-rendered apps (often behind a
+        login): the static check sees no controls and the crawler only reaches the login page
+        (found live: 'no clickable controls' raised a false high defect), so the browser e2e
+        suite - which signs in and drives the real workflows - is the required evidence."""
+        return ("e2e",) if self.is_spa(pid) else ("e2e", "ui_wiring", "ui_crawl")
+
     def _qa_problems(self, pid: str, for_later_phase: bool = False) -> List[str]:
         errs = []
         ok, msg = self.fresh_ok(pid, "unit")
         if not ok:
             errs.append(msg)
         if self.is_ui(pid):
-            for kind in ("e2e", "ui_wiring", "ui_crawl"):
+            for kind in self.ui_checks(pid):
                 ok, msg = self.fresh_ok(pid, kind)
                 if not ok:
                     errs.append(msg)
@@ -1082,7 +1101,7 @@ class Lifecycle:
         if not unit or (unit["passed"] or 0) == 0 or (unit["failed"] or 0) > 0:
             b.append("unit tests: no passing run")
         if self.is_ui(pid):
-            for kind in ("e2e", "ui_wiring", "ui_crawl"):
+            for kind in self.ui_checks(pid):
                 r = self.state.latest_test_result(pid, kind)
                 if not r or (r["passed"] or 0) == 0 or (r["failed"] or 0) > 0:
                     b.append(f"{kind}: no passing run (UI project)")

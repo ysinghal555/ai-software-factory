@@ -385,5 +385,21 @@ class TestCountParsing(unittest.TestCase):
                          {"collected": 46, "passed": 44, "failed": 2, "skipped": 0})
 
 
+class PrepareEnvTests(unittest.TestCase):
+    def test_env_file_and_db_up_are_prepared(self):
+        from floor import checks, config as fcfg
+        d = tempfile.mkdtemp()
+        try:
+            _write(os.path.join(d, ".env.example"), "DATABASE_URL=postgres://x\n")
+            _write(os.path.join(d, "package.json"), json.dumps({"scripts": {
+                "db:up": "node -e \"require('fs').writeFileSync('db-up-ran','1')\""}}))
+            notes = checks.prepare_env(d, fcfg.load())
+            self.assertTrue(os.path.isfile(os.path.join(d, ".env")), notes)
+            self.assertTrue(os.path.isfile(os.path.join(d, "db-up-ran")), notes)
+            self.assertEqual(checks.prepare_env(d, fcfg.load())[-1][:8], "db:up: o")  # idempotent, .env kept
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

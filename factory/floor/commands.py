@@ -129,6 +129,8 @@ def _setup(cfg: config.Config) -> int:
         return 1
     gitops.set_identity(cfg)
     _registry_check(cfg)
+    for note in checks.prepare_env(cfg.repo, cfg):
+        print(f"prepare: {note}")
     cmds = checks.commands(cfg.repo, cfg)
     print(f"Commands: {cmds}")
     for name in ("install", "db_reset"):
