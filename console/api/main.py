@@ -20,13 +20,13 @@ WEB_DIST = FACTORY_ROOT / "console" / "web" / "dist"
 CLI = FACTORY_ROOT / "factory" / "core" / "cli.py"
 # OpenCode provider/model ids (see opencode.jsonc) and the env var each provider reads its key from
 MODELS = [  # first entry = default: the factory's configured model (factory/config.json)
+    "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
     "nvidia/mistralai/mistral-large-4-1t-a52b",
     "nvidia/minimaxai/minimax-m3.1-flash",
     "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "openrouter/moonshotai/kimi-k3.1-pro",
     "buildathon/qwen3-coder-next",
     "nvidia/moonshotai/kimi-k3.1-pro",
-    "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
 ]
 KEY_ENV = {"nvidia": "NVIDIA_API_KEY", "buildathon": "BUILDATHON_LLM_API_KEY",
            "openrouter": "OPENROUTER_API_KEY"}
