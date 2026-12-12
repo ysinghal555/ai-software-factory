@@ -1,7 +1,7 @@
 # AI Software Factory — Execution Architecture Assessment & Correction
 
 **Date:** 2026-12-11  
-**Factory root:** `C:\Users\yash.singhal_coditas\ai-software-factory`  
+**Factory root:** `C:\Users\<user>\ai-software-factory`  
 **Model:** Nemotron 3.5 Super VL 120B A12B (NVIDIA NIM)  
 **Status:** Corrected — real OpenCode subagent delegation is now the primary execution engine
 

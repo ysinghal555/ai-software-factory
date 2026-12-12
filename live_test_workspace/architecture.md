@@ -1,7 +1,7 @@
 # Task Management Application — Architecture Document
 
 **Workspace:** `live_test_workspace/` (disposable test workspace)  
-**Factory root:** `C:\Users\yash.singhal_coditas\ai-software-factory`  
+**Factory root:** `C:\Users\<user>\ai-software-factory`  
 **Status:** Draft — Solution Architect subagent (real OpenCode subagent execution)  
 **Requirements source:** `live_test_workspace/requirements.md` (all 10 FRs CONFIRMED)
 

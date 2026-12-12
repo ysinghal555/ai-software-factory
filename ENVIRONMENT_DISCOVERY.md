@@ -4,13 +4,13 @@
 **Harness:** OpenCode  
 **Primary Model:** Nemotron 3.5 Super VL 120B A12B (NVIDIA NIM)  
 **Platform:** win32 (PowerShell)  
-**Working Directory:** `C:\Users\yash.singhal_coditas`
+**Working Directory:** `C:\Users\<user>`
 
 ## 1. Working Directory & Repository
 
 | Item | Finding |
 |------|---------|
-| CWD | `C:\Users\yash.singhal_coditas` (user home directory) |
+| CWD | `C:\Users\<user>` (user home directory) |
 | Is git repo? | **No** — `git status` returns "not a git repository" |
 | Git branches | None (no repo) |
 | Uncommitted modifications | N/A (no repo) |
@@ -21,7 +21,7 @@
 
 | Item | Finding |
 |------|---------|
-| OpenCode config dir | `C:\Users\yash.singhal_coditas\.config\opencode` |
+| OpenCode config dir | `C:\Users\<user>\.config\opencode` |
 | `opencode.jsonc` | Provider: **nvidia (NVIDIA NIM)**, baseURL `https://integrate.api.nvidia.com/v1`, apiKey `{env:NVIDIA_API_KEY}` |
 | Models configured | Kimi K3.1 Pro, Mistral Large 4, MiniMax M3.1 Flash, GLM 5.3 Flash, Nemotron 3 Ultra 550B, Nemotron 3.5 Lightning 30B |
 | `opencode.json` | Plugin: `superpowers@git+https://github.com/obra/superpowers.git` |

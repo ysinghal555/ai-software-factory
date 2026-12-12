@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-11  
 **Harness:** OpenCode  
-**Factory root:** `C:\Users\yash.singhal_coditas\ai-software-factory`  
+**Factory root:** `C:\Users\<user>\ai-software-factory`  
 **Model:** Nemotron 3.5 Super VL 120B A12B (NVIDIA NIM)  
 **Platform:** Windows (win32), PowerShell  
 **Git:** Not a git repository — no commits/pushes possible  
@@ -67,7 +67,7 @@ ai-software-factory/
 
 **Agent organization:** factory-orchestrator (primary) + business-analyst, solution-architect, backend-engineer, frontend-engineer, qa-engineer, code-reviewer, independent-validator. Each has identity, purpose, responsibilities, boundaries, input, output, allowed tools, prohibited operations, acceptance criteria.
 
-**Standards discovery (conditional):** Potato auth + Sunset UI apply ONLY to Coditas internal applications. External/unknown projects discover and record their own standards; Coditas libs are never auto-injected.
+**Standards discovery (conditional):** Potato auth + Sunset UI apply ONLY to organisation-internal applications. External/unknown projects discover and record their own standards; organisation libs are never auto-injected.
 
 ---
 

@@ -22,7 +22,7 @@ subagents and recorded in SQLite.
 2. **Discovery** — Orchestrator delegates repository inspection; Business
    Analyst / Solution Architect produce `project-profile.json` and
    `project-standards.md` (conditional standards: Potato auth + Sunset UI only
-   for Coditas internal apps).
+   for organisation-internal apps).
 3. **Analysis** — Business Analyst produces `requirements.md` with classified
    requirements (CONFIRMED/VERIFIED/INFERRED/PROPOSED/UNKNOWN/BLOCKED) and a
    traceability matrix.

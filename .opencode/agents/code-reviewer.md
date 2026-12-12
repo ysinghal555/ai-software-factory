@@ -18,6 +18,11 @@ Independently review implemented changes before QA. Review correctness, maintain
 5. Accept / reject / request rework with specific reasons.
 6. Verify rejected changes are corrected and re-reviewed.
 
+## UI kit check
+
+For any UI change, REJECT if `python factory/core/cli.py ui-guard` reports problems, or if a
+screen is not built from the kit's components (rules: files printed by `cli.py ui-rules`).
+
 ## Boundaries
 
 - Independent of the implementing engineer (different agent / context).

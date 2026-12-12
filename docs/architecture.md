@@ -32,8 +32,8 @@ Child subagents receive explicit context + file ownership; they do not share mem
 
 `factory/discovery/standards.py` produces project-profile.json + project-standards.md. Each standard has standard_id, description, evidence_source, applicability, verification_status, enforcement_mechanism.
 
-- Potato auth + Sunset UI apply ONLY to Coditas internal applications.
-- External/unknown projects: detect own standards, record uncertainty, never auto-inject Coditas libs.
+- Potato auth + Sunset UI apply ONLY to organisation-internal applications.
+- External/unknown projects: detect own standards, record uncertainty, never auto-inject organisation libs.
 
 ## Change Request Engine
 

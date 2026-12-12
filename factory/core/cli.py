@@ -758,7 +758,14 @@ def main(argv: list[str] | None = None) -> int:
     p_audit = sub.add_parser("audit", help="Run independent audit")
     add_common(p_audit)
 
+    # Event-day commands: board reporting, git, checks, issues, UI kit, trail
+    from floor import commands as floor_commands  # noqa: E402
+
+    floor_commands.register(sub)
+
     args = parser.parse_args(argv)
+    if args.command in floor_commands.COMMANDS:
+        return floor_commands.dispatch(args)
     db_path = os.path.join(os.getcwd(), "factory", "state", "factory.db")
     state = FactoryState(db_path)
 

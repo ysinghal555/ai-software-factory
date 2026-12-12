@@ -31,7 +31,7 @@ Select the simplest justified architecture for the project, following existing r
 - Codebase discovery report
 - Requirements document (from BA)
 - Project standards (project-standards.md)
-- Potato / Sunset UI docs (only if Coditas internal)
+- Potato / Sunset UI docs (only if organisation-internal)
 
 ## Expected Output
 

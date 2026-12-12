@@ -16,7 +16,7 @@ The factory is itself a software project. It must be built to the same standards
 6. **Change requests.** Mid-run requirements are absorbed via a Change Request Engine without restarting the project. Versioned requirements, impact analysis, task-graph updates, regression testing.
 7. **Local-first, open-weight.** Runs on the local machine with the provided model (Nemotron 3.5 Super VL 120B A12B via NVIDIA NIM). No cloud DB, K8s, or remote orchestration. Remote reporting only via organizer-provided endpoint.
 8. **Git safety.** Never commit or push without explicit authorization. Never destructive DB operations. Never leak secrets.
-9. **Standards are conditional.** Potato (Coditas auth) and Sunset UI (Coditas UI) apply only when the project is a Coditas internal application. External/unknown projects discover and record their own standards.
+9. **Standards are conditional.** Potato (the organisation auth) and Sunset UI (the organisation UI) apply only when the project is a organisation-internal application. External/unknown projects discover and record their own standards.
 
 ## Directory Structure
 
@@ -63,10 +63,11 @@ python factory/core/cli.py build "Add a user login flow" ./workspaces/sample-app
 
 - `workspaces/`, `factory/state/`, logs, and `.opencode/` runtime state are gitignored.
 - Do not commit or push without explicit user authorization.
+- Event runs (`/factory-event`, started by `run-factory.ps1 -ProblemFile`) are authorized to commit and push to `main` of the target repo, only via `cli.py commit` / `cli.py ship`, under the factory's own git identity from `.env`.
 - The factory reports git state (branch, commits, changed files) but does not push to remotes.
 
 ## Standards Reference
 
-- Coditas internal app → Potato authentication (potato.coditas.org) + Sunset UI (sunset-ui.therixai.com), when applicable.
-- External client app → detect client-specific standards; do not inject Coditas libraries.
+- organisation-internal app → Potato authentication (<auth-docs-host>) + Sunset UI (<ui-kit-docs-host>), when applicable.
+- External client app → detect client-specific standards; do not inject organisation libraries.
 - Unknown project → discover, record uncertainty, ask only when a mandatory decision is missing.

@@ -4,7 +4,7 @@
 **Date:** 2026-12-11  
 **Harness:** OpenCode  
 **Model:** Nemotron 3.5 Super VL 120B A12B (NVIDIA NIM)  
-**Factory Root:** `C:\Users\yash.singhal_coditas\ai-software-factory`  
+**Factory Root:** `C:\Users\<user>\ai-software-factory`  
 **Test Workspace:** `live_test_workspace/` (disposable test workspace)  
 **Overall Verdict:** PASS
 

@@ -39,3 +39,21 @@ Thumbs.db
 *.db
 .env
 .env.*
+
+# Event-day runtime state (board status, totals, trail, questions, logs)
+factory/state/board.json
+factory/state/board.json.tmp
+factory/state/board_events.jsonl
+factory/state/baseline.json
+factory/state/handled_issues.json
+factory/state/heartbeat.pid
+factory/state/heartbeat.stop
+factory/state/trail/
+factory/state/questions/
+factory/state/logs/
+!.env.example
+
+# Factory console
+console/logs/
+console/web/node_modules/
+console/web/dist/

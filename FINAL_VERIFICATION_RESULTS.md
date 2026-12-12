@@ -1,7 +1,7 @@
 # AI Software Factory — Final Verification Results
 
 **Date:** 2026-12-11  
-**Factory root:** `C:\Users\yash.singhal_coditas\ai-software-factory`  
+**Factory root:** `C:\Users\<user>\ai-software-factory`  
 **Model:** Nemotron 3.5 Super VL 120B A12B (NVIDIA NIM)  
 **Platform:** Windows (win32), PowerShell  
 **Git:** Not a git repository — no commits/pushes possible  
@@ -225,7 +225,7 @@ See `KNOWN_LIMITATIONS.md`. Key items: CLI engine simulated execution (real dele
 ## Backup Location
 
 A safe local backup of the final factory configuration and important state was created at:
-`C:\Users\yash.singhal_coditas\AppData\Local\Temp\opencode\factory-backup-2026-12-11/`
+`C:\Users\<user>\AppData\Local\Temp\opencode\factory-backup-2026-12-11/`
 
 Contains: `opencode.jsonc`, `AGENTS.md`, `README.md`, `docs/architecture.md`, `.opencode/` (agents, commands), `factory/` source, `tests/`, `factory/state/factory.db`, `factory/state/events.jsonl`.
 
