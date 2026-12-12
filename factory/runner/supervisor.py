@@ -48,16 +48,8 @@ def _kill_tree(proc: subprocess.Popen) -> None:
 
 
 def _pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    if os.name == "nt":
-        r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True)
-        return str(pid) in r.stdout
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
+    from observability.heartbeat import pid_alive
+    return pid_alive(pid)
 
 
 def run_opencode(agent: str, model: str, message: str, log_path: str, title: str,
@@ -184,8 +176,10 @@ class Supervisor:
         self.ctx.audit.log("supervisor", action, self.pid, **kw)
 
     def _lease_loop(self) -> None:
+        from observability import heartbeat as hb
         while not self._stop.wait(30):
             write_lease(fconfig.state_dir(), self.pid, True)
+            hb.ensure_running(self.pid)  # revive a dead heartbeat (else the board shows STALLED)
 
     def _signature(self) -> str:
         st, pid = self.st, self.pid

@@ -32,6 +32,19 @@ def _pid_file(project_id: str) -> str:
     return os.path.join(fconfig.state_dir(), f"heartbeat-{project_id}.json")
 
 
+def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True)
+        return str(pid) in r.stdout
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 def is_running(project_id: str, interval: int = 60) -> bool:
     try:
         with open(_pid_file(project_id), encoding="utf-8") as f:
@@ -39,6 +52,10 @@ def is_running(project_id: str, interval: int = 60) -> bool:
     except (OSError, json.JSONDecodeError):
         return False
     if info.get("stopped"):
+        return False
+    # A recent tick is not enough: a killed sidecar leaves a fresh-looking file behind, and
+    # trusting it would leave the board silent (STALLED). The process must exist too.
+    if info.get("pid") and not pid_alive(int(info["pid"])):
         return False
     return time.time() - float(info.get("tick", 0)) < 3 * interval + 10
 
@@ -57,13 +74,13 @@ def ensure_running(project_id: str, interval: Optional[int] = None) -> bool:
             kw["start_new_session"] = True
         os.makedirs(fconfig.state_dir(), exist_ok=True)
         log = open(os.path.join(fconfig.state_dir(), f"heartbeat-{project_id}.log"), "a", encoding="utf-8")
-        subprocess.Popen([sys.executable, os.path.abspath(__file__), "--project", project_id,
+        proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--project", project_id,
                           "--interval", str(interval)],
                          stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                          close_fds=True, env=os.environ.copy(), **kw)
         # Mark as starting so a second call within the first tick does not double-start.
         with open(_pid_file(project_id), "w", encoding="utf-8") as f:
-            json.dump({"tick": time.time(), "starting": True}, f)
+            json.dump({"tick": time.time(), "starting": True, "pid": proc.pid}, f)
         return True
     except Exception as e:  # noqa: BLE001
         print(f"[heartbeat] could not start sidecar: {e}", file=sys.stderr)

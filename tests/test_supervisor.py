@@ -156,6 +156,17 @@ class SupervisorTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertNotIn("B: deferred", errs)
 
+    def test_killed_heartbeat_is_not_mistaken_for_alive(self):
+        import json, subprocess, sys as _s, time as _t
+        from observability import heartbeat as hb
+        dead = subprocess.Popen([_s.executable, "-c", "pass"]); dead.wait()
+        with open(hb._pid_file(self.pid), "w") as f:  # fresh tick, but the process is gone
+            json.dump({"pid": dead.pid, "tick": _t.time()}, f)
+        self.assertFalse(hb.is_running(self.pid))
+        with open(hb._pid_file(self.pid), "w") as f:
+            json.dump({"pid": os.getpid(), "tick": _t.time()}, f)
+        self.assertTrue(hb.is_running(self.pid))
+
 
 if __name__ == "__main__":
     unittest.main()
