@@ -407,11 +407,25 @@ def respond(ctx: Ctx, pid: str, intervention_id: str, answer: str) -> Dict[str, 
 
 # ======================================================================= change requests
 
-def change_request(ctx: Ctx, pid: str, text: str) -> Dict[str, Any]:
+def change_request(ctx: Ctx, pid: str, text: str, source: str = "human") -> Dict[str, Any]:
     st, lc = ctx.state, ctx.lc
+    text = (text or "").strip()
+    if len(text) < 5:
+        return {"ok": False, "error": "change request is empty or too short"}
+    for c in lc.open_changes(pid):  # same instruction twice -> one change
+        if " ".join(c["description"].split()).lower() == " ".join(text.split()).lower():
+            return {"ok": True, "change_id": c["change_id"], "duplicate": True}
     cid = f"CHG-{uuid.uuid4().hex[:6]}"
     st.create_change_request(pid, cid, text)
-    st.record_event(pid, "change_request_received", {"change_id": cid, "request": text})
+    st.record_event(pid, "change_request_received", {"change_id": cid, "request": text, "source": source})
+    st.record_intervention(f"INT-{cid}", pid, f"change request ({source})", question=text,
+                           decision="worked into the run")
+    lc.write_changes_md(pid)
+    if lc.reporter and hasattr(lc.reporter, "intervention"):
+        try:
+            lc.reporter.intervention(pid, f"Change request {cid}: {text[:150]}")
+        except Exception:  # reporting must never block the change
+            pass
     was_delivered = lc.project(pid).get("status") == "delivered"
     if was_delivered:
         # A delivered project re-enters the pipeline for the change.
@@ -421,3 +435,16 @@ def change_request(ctx: Ctx, pid: str, text: str) -> Dict[str, Any]:
     lc.activity(pid, f"Change request {cid} received - updating requirements", "working")
     ctx.audit.log("cli", "change.received", pid, args={"change_id": cid, "text": text})
     return {"ok": True, "change_id": cid, "reopened": "analysis", "was_delivered": was_delivered}
+
+
+def changes_from_issues(ctx: Ctx, pid: str) -> List[Dict[str, Any]]:
+    """Turn new GitHub issues (judges' new stories) into change requests."""
+    from floor import config as fconf, issues as fissues
+    out = []
+    for issue in fissues.new_issues(fconf.load()):
+        text = f"GitHub issue #{issue['number']}: {issue.get('title', '')}\n\n{issue.get('body') or ''}"
+        res = change_request(ctx, pid, text, source=f"issue #{issue['number']}")
+        if res.get("ok"):
+            fissues.mark_handled(int(issue["number"]))
+        out.append(res)
+    return out

@@ -4,7 +4,7 @@ import {
   CardHeader, CardTitle, CodeBlock, Empty, EmptyDescription, EmptyHeader, EmptyTitle, Field, FieldDescription,
   FieldGroup, FieldLabel, Grid, GridItem, Input, Page, PageHeader, Progress, Section, Select, SelectContent,
   SelectItem, SelectTrigger, SelectValue, Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader,
-  SheetTitle, Stack, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea,
+  SheetTitle, Stack, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea,
 } from "@coditas-ai/sunset-ui"
 
 const ANSI = /\x1b\[[0-9;]*m/g
@@ -53,7 +53,7 @@ function statusBadge(status) {
   return <Badge variant={variant}>{status || "unknown"}</Badge>
 }
 
-function Settings({ models, model, setModel, apiKey, setApiKey, serverKeySet }) {
+function Settings({ models, model, setModel, apiKey, setApiKey, serverKeySet, push, setPush }) {
   return (
     <Card>
       <CardHeader>
@@ -80,6 +80,10 @@ function Settings({ models, model, setModel, apiKey, setApiKey, serverKeySet }) 
             <FieldDescription>
               {serverKeySet[model] ? "Leave empty to use the key saved on the server for this provider." : "Required: no key for this provider is saved on the server."}
             </FieldDescription>
+          </Field>
+          <Field orientation="horizontal">
+            <Switch id="push" checked={push} onCheckedChange={setPush} />
+            <FieldLabel htmlFor="push">Create GitHub repo and push</FieldLabel>
           </Field>
         </FieldGroup>
       </CardContent>
@@ -143,6 +147,12 @@ function Projects({ projects, onOpen }) {
   return (
     <Section title="Projects">
       <Card>
+        <CardHeader>
+          <CardDescription>
+            To give a project a new instruction at any time (while it builds or after delivery),
+            click its row and use "New instruction for this project".
+          </CardDescription>
+        </CardHeader>
         <CardContent>
           {projects.length === 0 ? (
             <Empty>
@@ -185,6 +195,34 @@ function Projects({ projects, onOpen }) {
   )
 }
 
+function AppControl({ projectId }) {
+  const [state, setState] = useState({ running: false })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  useEffect(() => {
+    if (projectId) api(`/projects/${projectId}/app`).then(setState).catch(() => {})
+  }, [projectId])
+  const call = async (action) => {
+    setBusy(true); setError("")
+    try { setState(await api(`/projects/${projectId}/app/${action}`, { method: "POST" })) }
+    catch (e) { setError(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <Stack gap={2}>
+      <strong>App</strong>
+      {state.running ? (
+        <Stack direction="row" wrap gap={2}>
+          <Button href={state.url} target="_blank">Open {state.url}</Button>
+          <Button variant="secondary" onClick={() => call("stop")} disabled={busy}>Stop</Button>
+        </Stack>
+      ) : (
+        <div><Button onClick={() => call("start")} disabled={busy}>{busy ? "Starting..." : "Start app"}</Button></div>
+      )}
+      {error && <Alert variant="destructive"><AlertTitle>App did not start</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+    </Stack>
+  )
+}
+
 function ProjectDetail({ projectId, onClose, onChange }) {
   const [detail, setDetail] = useState(null)
   const [error, setError] = useState("")
@@ -212,6 +250,26 @@ function ProjectDetail({ projectId, onClose, onChange }) {
             {error && <Alert variant="destructive"><AlertTitle>Could not load</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
             {detail && (
               <>
+                <AppControl projectId={projectId} />
+                <form onSubmit={async (e) => {
+                  e.preventDefault()
+                  try { await onChange(projectId, change); setChange(""); setChangeMsg("Sent. The factory adds it to the requirements and builds it; track it below.") }
+                  catch (err) { setChangeMsg(err.message) }
+                }}>
+                  <Stack gap={2}>
+                    <Field>
+                      <FieldLabel htmlFor="change">New instruction for this project</FieldLabel>
+                      <FieldDescription>
+                        Add or change something at any time, even while it is building or after delivery.
+                        Finished work is kept; the factory adds requirements and tasks for this instruction,
+                        then reviews, tests and validates again. Example: "Add a dark mode toggle in the header".
+                      </FieldDescription>
+                      <Textarea id="change" value={change} onChange={(e) => setChange(e.target.value)} maxHeight={200} />
+                    </Field>
+                    {changeMsg && <span>{changeMsg}</span>}
+                    <div><Button type="submit" disabled={change.trim().length < 5}>Send instruction</Button></div>
+                  </Stack>
+                </form>
                 <Stack gap={2}>
                   <strong>Tasks: {done}/{tasks.length}</strong>
                   <Progress value={tasks.length ? (done / tasks.length) * 100 : 0} aria-label="Task progress" />
@@ -238,20 +296,15 @@ function ProjectDetail({ projectId, onClose, onChange }) {
                 </Stack>
                 {text && <Stack gap={2}><strong>Live log</strong><CodeBlock maxHeight={280}>{text}</CodeBlock></Stack>}
                 {detail.delivery && <Stack gap={2}><strong>Final report</strong><CodeBlock maxHeight={280}>{JSON.stringify(detail.delivery, null, 2)}</CodeBlock></Stack>}
-                <form onSubmit={async (e) => {
-                  e.preventDefault()
-                  try { await onChange(projectId, change); setChange(""); setChangeMsg("Change request started.") }
-                  catch (err) { setChangeMsg(err.message) }
-                }}>
-                  <Stack gap={2}>
-                    <Field>
-                      <FieldLabel htmlFor="change">Change request</FieldLabel>
-                      <Textarea id="change" value={change} onChange={(e) => setChange(e.target.value)} maxHeight={200} />
-                    </Field>
-                    {changeMsg && <span>{changeMsg}</span>}
-                    <div><Button type="submit" variant="secondary" disabled={change.trim().length < 5}>Send change</Button></div>
-                  </Stack>
-                </form>
+                <Stack gap={2}>
+                  <strong>Instructions given during the run</strong>
+                  {(detail.changes || []).length === 0 ? <span>None yet</span> : detail.changes.map((c) => (
+                    <Stack key={c.change_id} direction="row" gap={2}>
+                      <Badge variant={c.status === "done" ? "default" : "secondary"}>{c.change_id} · {c.status === "done" ? "done" : "in progress"}</Badge>
+                      <span>{c.description.length > 140 ? c.description.slice(0, 140) + "..." : c.description}</span>
+                    </Stack>
+                  ))}
+                </Stack>
               </>
             )}
           </Stack>
@@ -266,6 +319,7 @@ export default function App() {
   const [model, setModel] = useState("")
   const [serverKeySet, setServerKeySet] = useState({})
   const [apiKey, setApiKey] = useState("")
+  const [push, setPush] = useState(false)
   const [projects, setProjects] = useState([])
   const [buildId, setBuildId] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -288,13 +342,13 @@ export default function App() {
   const startBuild = async (problem) => {
     setBusy(true); setError("")
     try {
-      const r = await api("/builds", { method: "POST", body: JSON.stringify({ problem, model, api_key: apiKey || null }) })
+      const r = await api("/builds", { method: "POST", body: JSON.stringify({ problem, model, api_key: apiKey || null, push }) })
       setBuildId(r.build_id)
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
   const sendChange = (projectId, request) =>
-    api(`/projects/${projectId}/change`, { method: "POST", body: JSON.stringify({ request, model, api_key: apiKey || null }) })
+    api(`/projects/${projectId}/change`, { method: "POST", body: JSON.stringify({ request, model, api_key: apiKey || null, push }) })
 
   return (
     <Page padded width="wide">
@@ -307,7 +361,7 @@ export default function App() {
       )}
       <Grid>
         <GridItem span={4}>
-          <Settings models={models} model={model} setModel={setModel} apiKey={apiKey} setApiKey={setApiKey} serverKeySet={serverKeySet} />
+          <Settings models={models} model={model} setModel={setModel} apiKey={apiKey} setApiKey={setApiKey} serverKeySet={serverKeySet} push={push} setPush={setPush} />
         </GridItem>
         <GridItem span={8}>
           <NewBuild onStart={startBuild} busy={busy} error={error} />

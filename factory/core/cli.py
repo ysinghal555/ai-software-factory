@@ -321,8 +321,17 @@ def cmd_respond(args, ctx: C.Ctx) -> int:
 
 
 def cmd_change(args, ctx: C.Ctx) -> int:
-    _out(C.change_request(ctx, _pid(args, ctx.state), args.request))
-    return EXIT_OK
+    pid = _pid(args, ctx.state)
+    if args.from_issues:
+        res = C.changes_from_issues(ctx, pid)
+        _out({"project_id": pid, "changes": res})
+        return EXIT_OK
+    if not args.request:
+        print("give the change text, or --from-issues")
+        return EXIT_FAIL
+    res = C.change_request(ctx, pid, args.request)
+    _out(res)
+    return EXIT_OK if res.get("ok") else EXIT_FAIL
 
 
 def cmd_readiness(args, ctx: C.Ctx) -> int:
@@ -364,6 +373,7 @@ def _status_obj(ctx: C.Ctx, pid: str) -> Dict[str, Any]:
         "defects_total": len(defects),
         "commits": {"total": len(commits), "pushed": sum(1 for c in commits if c["pushed"])},
         "human_interventions": st.count_interventions(pid),
+        "changes": ctx.lc.changes(pid),
         "created_at": p["created_at"], "updated_at": p["updated_at"],
     }
 
@@ -551,7 +561,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--intervention", required=True)
     p.add_argument("--answer", required=True)
     p = proj(P("change", cmd_change, "introduce a change request"))
-    p.add_argument("request")
+    p.add_argument("request", nargs="?", default="")
+    p.add_argument("--from-issues", action="store_true",
+                   help="turn new GitHub issues into change requests")
     proj(P("readiness", cmd_readiness, "list delivery blockers"))
     proj(P("deliver", cmd_deliver, "hard delivery gate: the only path to delivered"))
     p = P("status", cmd_status, "project status")

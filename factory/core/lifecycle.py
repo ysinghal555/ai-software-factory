@@ -138,6 +138,47 @@ class Lifecycle:
     def _limit(self, key: str, default: int) -> int:
         return int((self.cfg.get("limits") or {}).get(key, default))
 
+    # ================================================================ change requests
+
+    def changes(self, pid: str) -> List[Dict[str, Any]]:
+        rows = self.state.conn.execute(
+            "SELECT change_id, description, status, created_at FROM change_requests"
+            " WHERE project_id=? ORDER BY created_at", (pid,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def open_changes(self, pid: str) -> List[Dict[str, Any]]:
+        return [c for c in self.changes(pid) if c["status"] != "done"]
+
+    def change_gaps(self, pid: str, filename: str) -> List[str]:
+        """Open change ids not yet mentioned in a workspace file."""
+        path = os.path.join(self.ws(pid), filename)
+        text = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+        return [c["change_id"] for c in self.open_changes(pid) if c["change_id"] not in text]
+
+    def write_changes_md(self, pid: str) -> None:
+        """CHANGES.md: every mid-run instruction, in order, for agents and judges."""
+        lines = ["# Change requests", "",
+                 "Instructions given after the original problem statement. Each one needs a "
+                 "requirement and a task tagged with its id.", ""]
+        for c in self.changes(pid):
+            lines += [f"## {c['change_id']} ({c['status']}, {c['created_at']})", "", c["description"], ""]
+        with open(os.path.join(self.ws(pid), "CHANGES.md"), "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines))
+
+    def close_changes(self, pid: str) -> None:
+        for c in self.open_changes(pid):
+            self.state.update_change_request(c["change_id"], status="done")
+        if self.changes(pid):
+            self.write_changes_md(pid)
+
+    def _changes_note(self, pid: str, what: str) -> str:
+        ids = [c["change_id"] for c in self.open_changes(pid)]
+        if not ids:
+            return ""
+        return (f"\nCHANGE REQUESTS: {self.ws(pid)}/CHANGES.md lists instructions given after the "
+                f"problem statement (open: {', '.join(ids)}). They override the original statement "
+                f"where they conflict. {what}")
+
     # ================================================================ gates
 
     def evaluate(self, pid: str, phase: str) -> Tuple[bool, List[str]]:
@@ -159,11 +200,15 @@ class Lifecycle:
                     errs.append(f"{f} missing")
         elif phase == "analysis":
             errs, _ = A.check_requirements(ws)
+            errs += [f"change {c} has no requirement in requirements.md (tag it with {c})"
+                     for c in self.change_gaps(pid, "requirements.md")]
         elif phase == "challenge":
             errs = A.check_scenarios(ws, self.requirements(pid))
         elif phase == "architecture":
             info = self.requirements(pid)
             errs = A.check_architecture(ws, info.get("interface")) + A.check_tasks(ws, info)
+            errs += [f"change {c} has no task in tasks.json (mention {c} in the task description)"
+                     for c in self.change_gaps(pid, "tasks.json")]
         elif phase == "planning":
             tasks, terrs = A.load_tasks(ws)
             db_ids = {t["task_id"] for t in self.state.list_tasks(pid)}
@@ -556,6 +601,9 @@ class Lifecycle:
                         f"it INFERRED and write the rationale. Declare the '**Interface:**' line "
                         f"(web-ui if users interact through a browser). Every non-BLOCKED requirement "
                         f"needs acceptance criteria that a test can check."
+                        + self._changes_note(pid, "Keep the existing requirements and ids; add or "
+                          "amend requirements for each change and put its change id (e.g. "
+                          "'(CHG-1a2b3c)') in that requirement's text.")
                         + fix),
                     "then": [f"{CLI} check --project {pid} --phase analysis"]}
         if phase == "challenge":
@@ -587,6 +635,9 @@ class Lifecycle:
                         f"id, description, agent (backend-engineer|frontend-engineer), requirements "
                         f"(REQ ids), depends_on, files, acceptance_criteria. Every non-BLOCKED requirement "
                         f"must be covered. Include a requirements.txt task (or put it in the first task)."
+                        + self._changes_note(pid, "Keep every existing task and its id unchanged "
+                          "(finished work stays finished); ADD new tasks (next free ids) for the "
+                          "changed requirements and put the change id in each new task's description.")
                         + fix),
                     "then": [f"{CLI} check --project {pid} --phase architecture"]}
         if phase == "planning":
@@ -861,6 +912,8 @@ class Lifecycle:
             ok, errs = self.evaluate(pid, ph)
             if not ok:
                 b.append(f"gate {ph} no longer passes: {'; '.join(errs[:3])}")
+        for f in ("requirements.md", "tasks.json"):
+            b += [f"change {c} not covered in {f}" for c in self.change_gaps(pid, f)]
         tasks = self.state.list_tasks(pid)
         if not tasks:
             b.append("no tasks")
@@ -926,6 +979,7 @@ class Lifecycle:
         with open(os.path.join(ws, "delivery.json"), "w", encoding="utf-8") as f:
             json.dump(delivery, f, indent=2)
         self._set_phase(pid, "delivery", "completed", evidence="delivery_blockers() empty")
+        self.close_changes(pid)
         self.state.update_project(pid, status="delivered", current_phase="delivery",
                                   _allow_delivery=True)
         unit = tests["unit"] or {}

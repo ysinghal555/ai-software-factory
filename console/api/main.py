@@ -40,12 +40,14 @@ class BuildIn(BaseModel):
     problem: str = Field(min_length=5, max_length=20000)
     model: str = MODELS[0]
     api_key: str | None = None
+    push: bool = False  # create a GitHub repo and push; off for test runs
 
 
 class ChangeIn(BaseModel):
     request: str = Field(min_length=5, max_length=20000)
     model: str = MODELS[0]
     api_key: str | None = None
+    push: bool = False
 
 
 def _db() -> sqlite3.Connection:
@@ -64,7 +66,18 @@ def _key_env(model: str) -> str:
     return KEY_ENV.get(model.split("/", 1)[0], "NVIDIA_API_KEY")
 
 
-def _launch(args: list[str], model: str, api_key: str | None, kind: str, project_id: str | None = None) -> dict:
+def _local_only_config() -> Path:
+    """Copy of factory/config.json with git switched off, used when push is not wanted."""
+    cfg = json.loads((FACTORY_ROOT / "factory" / "config.json").read_text(encoding="utf-8"))
+    cfg.setdefault("git", {})["enabled"] = False
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    path = LOG_DIR / "config-local-only.json"
+    path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    return path
+
+
+def _launch(args: list[str], model: str, api_key: str | None, kind: str, project_id: str | None = None,
+            push: bool = False) -> dict:
     """Run `cli.py <args>` in the background with model and key set for the child only."""
     if model not in MODELS:
         raise HTTPException(422, f"Unknown model; choose one of {MODELS}")
@@ -74,6 +87,8 @@ def _launch(args: list[str], model: str, api_key: str | None, kind: str, project
         raise HTTPException(422, f"No API key given and {key_env} is not set on the server")
     env = dict(os.environ, FACTORY_MODEL=model, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
     env[key_env] = key
+    if not push:
+        env["FACTORY_CONFIG"] = str(_local_only_config())
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     build_id = uuid.uuid4().hex[:12]
     log_path = LOG_DIR / f"{build_id}.log"
@@ -83,7 +98,7 @@ def _launch(args: list[str], model: str, api_key: str | None, kind: str, project
                                 stdin=subprocess.DEVNULL,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     BUILDS[build_id] = {"proc": proc, "log": log_path, "kind": kind, "project_id": project_id, "model": model}
-    return {"build_id": build_id, "kind": kind, "model": model, "project_id": project_id}
+    return {"build_id": build_id, "kind": kind, "model": model, "project_id": project_id, "push": push}
 
 
 def _build_info(build_id: str, b: dict) -> dict:
@@ -104,7 +119,7 @@ def models():
 
 @app.post("/api/builds", status_code=202)
 def start_build(body: BuildIn):
-    return _launch(["run", "--model", body.model, body.problem.strip()], body.model, body.api_key, "build")
+    return _launch(["run", "--model", body.model, body.problem.strip()], body.model, body.api_key, "build", push=body.push)
 
 
 @app.get("/api/builds")
@@ -151,6 +166,10 @@ def get_project(project_id: str):
             "quality_gates": _rows(conn, "SELECT * FROM quality_gate_results WHERE project_id = ?", project_id),
             "tests": _rows(conn, "SELECT result_id, task_id, suite, passed, failed, ran_at FROM test_results WHERE project_id = ?", project_id),
         }
+        try:  # older factory databases have no change_requests table
+            detail["changes"] = _rows(conn, "SELECT change_id, description, status, created_at FROM change_requests WHERE project_id = ? ORDER BY created_at", project_id)
+        except sqlite3.OperationalError:
+            detail["changes"] = []
     delivery = Path(project["workspace_path"] or "") / "delivery.json"
     detail["delivery"] = json.loads(delivery.read_text()) if delivery.is_file() else None
     return detail
@@ -162,6 +181,10 @@ def project_log(project_id: str, offset: int = 0):
     for build_id, b in reversed(BUILDS.items()):
         if _build_info(build_id, b)["project_id"] == project_id:
             return {**_build_info(build_id, b), **_read_log(b["log"], offset)}
+    # After a console restart: newest saved build log that mentions the project
+    for path in sorted(LOG_DIR.glob("*.log"), key=lambda p: p.stat().st_mtime, reverse=True):
+        if not path.name.startswith("app-") and project_id in path.read_text(errors="replace"):
+            return {"project_id": project_id, "running": False, "exit_code": None, **_read_log(path, offset)}
     raise HTTPException(404, "No console build log for this project")
 
 
@@ -174,7 +197,77 @@ def change(project_id: str, body: ChangeIn):
     if rec.returncode != 0:
         raise HTTPException(500, f"Change not recorded: {(rec.stderr or rec.stdout)[-500:]}")
     return _launch(["run", "--resume", "--project", project_id, "--model", body.model],
-                   body.model, body.api_key, "change", project_id)
+                   body.model, body.api_key, "change", project_id, push=body.push)
+
+
+# project_id -> {"proc", "port", "log"} for apps started from the console
+APPS: dict[str, dict] = {}
+
+
+def _free_port() -> int:
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _app_info(project_id: str) -> dict:
+    a = APPS.get(project_id)
+    if not a or a["proc"].poll() is not None:
+        return {"running": False}
+    return {"running": True, "port": a["port"], "url": f"http://127.0.0.1:{a['port']}{a['path']}"}
+
+
+@app.get("/api/projects/{project_id}/app")
+def app_status(project_id: str):
+    return _app_info(project_id)
+
+
+@app.post("/api/projects/{project_id}/app/start")
+def app_start(project_id: str):
+    """Start the built app with the command from its factory.json and wait for its health check."""
+    import time
+    import urllib.request
+
+    if _app_info(project_id)["running"]:
+        return _app_info(project_id)
+    ws = Path(get_project(project_id)["project"]["workspace_path"] or "")
+    spec_path = ws / "factory.json"
+    if not spec_path.is_file():
+        raise HTTPException(409, "This project has no factory.json start command yet")
+    spec = json.loads(spec_path.read_text()).get("app", {})
+    if not spec.get("start"):
+        raise HTTPException(409, "factory.json has no app.start command")
+    port = _free_port()
+    cmd = spec["start"].replace("{python}", f'"{sys.executable}"').replace("{port}", str(port))
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOG_DIR / f"app-{project_id}.log"
+    with open(log_path, "wb") as log:
+        proc = subprocess.Popen(cmd, cwd=ws, shell=True, stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    APPS[project_id] = {"proc": proc, "port": port, "path": spec.get("url", "/"), "log": log_path}
+    health = f"http://127.0.0.1:{port}{spec.get('health') or spec.get('url', '/')}"
+    for _ in range(60):
+        if proc.poll() is not None:
+            break
+        try:
+            with urllib.request.urlopen(health, timeout=2) as r:
+                if r.status < 500:
+                    return _app_info(project_id)
+        except Exception:
+            time.sleep(1)
+    tail = log_path.read_text(errors="replace")[-800:]
+    app_stop(project_id)
+    raise HTTPException(500, f"App did not become healthy. Log tail:\n{tail}")
+
+
+@app.post("/api/projects/{project_id}/app/stop")
+def app_stop(project_id: str):
+    a = APPS.pop(project_id, None)
+    if a and a["proc"].poll() is None:
+        # shell=True: stop the whole process tree
+        subprocess.run(["taskkill", "/PID", str(a["proc"].pid), "/T", "/F"], capture_output=True)
+    return {"running": False}
 
 
 # Built UI served from the same port when present
