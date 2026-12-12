@@ -5,6 +5,18 @@ repository, and delivers a working application that has been implemented, tested
 reviewed and independently validated. It runs with **no human in the loop** unless a
 decision truly needs one.
 
+## At a glance
+
+| | |
+|---|---|
+| **What it is** | An autonomous "software team in a box": give it a problem statement, get back a tested, reviewed, pushed app. |
+| **Who does the work** | Specialist AI agents (analyst, architect, engineers, reviewer, QA, security, validator) run as real OpenCode subagents on open-weight models (Nemotron 3.5 Super via NVIDIA NIM, with open fallbacks). |
+| **What keeps it honest** | A deterministic Python state machine. No phase passes on the model's word: the factory runs the tests, the browser checks and the reviews itself. |
+| **Start it** | `.\run-factory.ps1 -ProblemFile .\problem.md` (or `python factory/core/cli.py run "<problem>"`) |
+| **Watch it** | Live progress board (heartbeat every 60 s), web console at `http://127.0.0.1:8765`, logs in `console/logs/` and `workspaces/<id>/.factory/logs/`, `cli.py status --project <id>` |
+| **Output** | A new GitHub repo with one commit per verified step, plus requirements, architecture, test, security and validation reports. |
+| **Secrets** | Only from environment variables; redacted from every log; every commit is secret-scanned. Copy `.env.example` to `.env`. |
+
 **The model decides the engineering; code decides the process.** OpenCode agents write
 requirements, designs, code and tests. A deterministic state machine
 (`factory/core/lifecycle.py`) decides when a phase is done. It decides from real evidence:
