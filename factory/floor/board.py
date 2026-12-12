@@ -165,7 +165,8 @@ def post(cfg: Config, event: dict[str, Any], must: bool = False) -> tuple[bool, 
             answer = "skipped: rate limit"
         else:
             body = json.dumps(event).encode("utf-8")
-            headers = {"Content-Type": "application/json"}
+            # Default Python-urllib User-Agent is blocked by the board's CDN (HTTP 403, code 1010)
+            headers = {"Content-Type": "application/json", "User-Agent": "ai-software-factory/1.0"}
             token = cfg.get("FACTORY_REPORT_TOKEN")
             if token:
                 headers["Authorization"] = f"Bearer {token}"

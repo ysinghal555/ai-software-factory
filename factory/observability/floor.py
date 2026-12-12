@@ -34,7 +34,13 @@ MAX_BODY = 32 * 1024
 IMPORTANT = ("pipeline", "stage_change", "done", "human_intervention")
 
 
+# Python's default "Python-urllib/x" User-Agent is blocked by the board's CDN
+# (Cloudflare error 1010 -> HTTP 403), so every request names the client.
+USER_AGENT = "ai-software-factory/1.0"
+
+
 def _post_urllib(url: str, body: bytes, headers: Dict[str, str], timeout: float):
+    headers = {"User-Agent": USER_AGENT, **headers}
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
@@ -177,6 +183,9 @@ class FloorClient:
             status, text = self.poster(self.url, body, {
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {self.token}",
+                # The organisers' server is behind Cloudflare, which rejects Python's default
+                # urllib User-Agent with 403 (error 1010). Always send a named client.
+                "User-Agent": "ai-software-factory/1.0",
             }, self.timeout)
             result["status"] = status
             result["sent"] = status == 202 or 200 <= int(status) < 300

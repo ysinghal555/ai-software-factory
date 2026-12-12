@@ -62,7 +62,9 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         raw = self.rfile.read(n)
         code, problems, body = 202, [], None
-        if self.headers.get("Authorization") != f"Bearer {State.token}":
+        if (self.headers.get("User-Agent") or "").startswith("Python-urllib"):
+            code, problems = 403, ["error code: 1010 (real board CDN blocks the default Python agent)"]
+        elif self.headers.get("Authorization") != f"Bearer {State.token}":
             code = 401
         elif n > 32 * 1024:
             code, problems = 400, ["body > 32KB"]
