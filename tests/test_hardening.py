@@ -401,5 +401,24 @@ class PrepareEnvTests(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+class AppRunnerTests(unittest.TestCase):
+    def test_app_bound_to_localhost_ipv6_only_is_detected(self):
+        from tools import app_runner
+        d = tempfile.mkdtemp()
+        try:
+            srv = ("import http.server,socket,sys\n"
+                   "class S(http.server.HTTPServer): address_family=socket.AF_INET6\n"
+                   "S(('::1', int(sys.argv[1])), http.server.SimpleHTTPRequestHandler).serve_forever()\n")
+            _write(os.path.join(d, "srv.py"), srv)
+            res = app_runner.start(d, {"start": f'"{sys.executable}" srv.py {{port}}', "health": "/"}, timeout=30)
+            try:
+                self.assertTrue(res["ok"], res)
+                self.assertIn("localhost", res["base_url"])
+            finally:
+                app_runner.stop(d)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

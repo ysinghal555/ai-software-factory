@@ -108,8 +108,18 @@ def start(ws: str, app_cfg: Dict[str, Any], timeout: float = 90.0) -> Dict[str, 
         if proc.poll() is not None:
             return {"ok": False, "error": f"app exited with code {proc.returncode}; see {log_path}",
                     **state}
-        if _http_ok(health):
-            return {"ok": True, **state}
+        # Dev servers (e.g. Vite) may bind 'localhost' only, which Windows can resolve to IPv6
+        # (::1): the app is up but 127.0.0.1 is refused (found live). Try both hosts and use the
+        # one that answers as the base URL for the tests and the crawl.
+        for host in ("127.0.0.1", "localhost"):
+            url = health.replace("127.0.0.1", host, 1)
+            if _http_ok(url):
+                if host != "127.0.0.1":
+                    state["base_url"] = state["base_url"].replace("127.0.0.1", host, 1)
+                    state["health"] = url
+                    with open(_state_path(ws), "w", encoding="utf-8") as f:
+                        json.dump(state, f)
+                return {"ok": True, **state}
         time.sleep(0.5)
     stop(ws)
     return {"ok": False, "error": f"health check {health} did not answer within {timeout:.0f}s; "
