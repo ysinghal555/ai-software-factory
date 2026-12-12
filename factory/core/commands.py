@@ -255,7 +255,9 @@ def task_submit(ctx: Ctx, pid: str, task_id: str) -> Dict[str, Any]:
     st.record_event(pid, "task_implemented", {"task_id": task_id, "passed": res["passed"]})
     lc.activity(pid, f"{task_id} implemented ({res['passed']} tests passing) - awaiting code review")
     return {"ok": True, "status": "implemented", "passed": res["passed"],
-            "next": "code-reviewer reviews it: " + f"{CLI} review record --project {pid} --task {task_id} ..."}
+            "next": ("DONE - your task is submitted and the factory verified the tests. STOP NOW and "
+                     "end your reply. Do not run any more commands: an independent code reviewer "
+                     "(a different agent) reviews it next.")}
 
 
 def review_record(ctx: Ctx, pid: str, task_id: Optional[str], decision: str, notes: str,

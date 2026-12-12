@@ -26,9 +26,10 @@ import sys
 import threading
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core import config as fconfig
+from core.state import FactoryState
 from observability import usage as usage_mod
 from observability.floor_reporter import clear_lease, write_lease
 
@@ -53,8 +54,13 @@ def _pid_alive(pid: int) -> bool:
 
 
 def run_opencode(agent: str, model: str, message: str, log_path: str, title: str,
-                 timeout_s: int, cwd: str) -> Dict[str, Any]:
-    """Run one headless OpenCode session. Never raises."""
+                 timeout_s: int, cwd: str, done_check: Optional[Callable[[], bool]] = None,
+                 done_grace_s: float = 60, poll_s: float = 10) -> Dict[str, Any]:
+    """Run one headless OpenCode session. Never raises.
+
+    done_check: the factory's own record says this session's job is finished (e.g. its task was
+    submitted). Once it has held for done_grace_s the session is ended - its work is already
+    recorded, and a model that keeps going only burns time (seen live: 20 min after submit)."""
     cmd = [fconfig.opencode_bin(), "run", "--standalone", "--auto", "--format", "json",
            "--archived", "--agent", agent, "--model", model, "--title", title[:80], message]
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
@@ -65,6 +71,7 @@ def run_opencode(agent: str, model: str, message: str, log_path: str, title: str
     session = None
     t0 = time.time()
     timed_out = False
+    stopped_done = False
     try:
         with open(log_path, "w", encoding="utf-8") as log:
             proc = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -73,6 +80,22 @@ def run_opencode(agent: str, model: str, message: str, log_path: str, title: str
             fired = threading.Event()
             timer = threading.Timer(timeout_s, lambda: (fired.set(), _kill_tree(proc)))
             timer.start()
+            finished = threading.Event()
+            if done_check is not None:
+                def _watch() -> None:
+                    since = None
+                    while proc.poll() is None and not finished.is_set():
+                        try:
+                            ok = bool(done_check())
+                        except Exception:  # noqa: BLE001
+                            ok = False
+                        since = (since or time.time()) if ok else None
+                        if since and time.time() - since >= done_grace_s:
+                            finished.set()
+                            _kill_tree(proc)
+                            return
+                        time.sleep(poll_s)
+                threading.Thread(target=_watch, daemon=True).start()
             try:
                 for line in proc.stdout:
                     log.write(line)
@@ -100,7 +123,9 @@ def run_opencode(agent: str, model: str, message: str, log_path: str, title: str
             finally:
                 timer.cancel()
                 timed_out = fired.is_set()
-        code = proc.returncode
+                stopped_done = finished.is_set()
+                finished.set()
+        code = 0 if stopped_done else proc.returncode
     except Exception as e:  # noqa: BLE001
         code = -1
         errors.append(f"{type(e).__name__}: {e}")
@@ -108,6 +133,7 @@ def run_opencode(agent: str, model: str, message: str, log_path: str, title: str
     provider_error = (code != 0 or (not texts and tools == 0)) and any(h in blob for h in PROVIDER_ERROR_HINTS)
     return {"exit_code": code, "session": session, "usage": usage, "tool_calls": tools,
             "text_tail": "\n".join(texts)[-1500:], "text_full": "\n".join(texts)[-20000:], "errors": errors[-5:], "timed_out": timed_out,
+            "stopped_when_done": stopped_done,
             "provider_error": provider_error, "seconds": round(time.time() - t0, 1), "log": log_path}
 
 
@@ -213,6 +239,23 @@ class Supervisor:
         self.st.conn.execute("UPDATE projects SET usage_stream=? WHERE project_id=?", (json.dumps(acc), self.pid))
         self.st.conn.commit()
 
+    def _done_check(self, action: Dict[str, Any]) -> Optional[Callable[[], bool]]:
+        """The factory's own state says a delegated job is finished: an engineer's task left
+        in_progress (submitted), or a task review was recorded (task left implemented)."""
+        tid = action.get("task_id") or (action.get("record_review") or {}).get("task_id")
+        if not tid:
+            return None
+        want = "implemented" if action.get("record_review") is not None else "in_progress"
+
+        def check() -> bool:
+            st = FactoryState(fconfig.db_path())  # own connection: runs on the watcher thread
+            try:
+                t = st.get_task(tid)
+                return bool(t) and t["status"] != want
+            finally:
+                st.close()
+        return check
+
     def _record_review_from_text(self, task_id: Optional[str], res: Dict[str, Any]) -> None:
         """The reviewer must record its decision itself; if it only stated it, record the explicit
         'DECISION: ...' line on its behalf through the normal evidence API (same guards apply).
@@ -267,20 +310,23 @@ class Supervisor:
                                                                "tail": out[-600:]})
         return r.returncode, out
 
-    def _agent(self, agent: str, message: str, it: int, label: str) -> Dict[str, Any]:
+    def _agent(self, agent: str, message: str, it: int, label: str,
+               done_check: Optional[Callable[[], bool]] = None) -> Dict[str, Any]:
         """Run an agent session with provider retry/backoff and model fallback."""
         attempt = 0
         while True:
             log = os.path.join(self.ws, ".factory", "logs", "opencode", f"iter-{it:03d}-{agent}-{attempt}.jsonl")
             self.st.set_activity(self.pid, f"{label} ({agent}, {self.model.split('/')[-1]})"[:200])
+            kw = {"done_check": done_check} if (done_check and self.runner is run_opencode) else {}
             res = self.runner(agent, self.model, message, log, f"{self.pid} {label}"[:80],
-                              self.iter_timeout, self.root)
+                              self.iter_timeout, self.root, **kw)
             self._add_usage(res.get("usage") or {})
             self._trace(agent, label, res)
             self.log("agent.session", args={"agent": agent, "model": self.model, "label": label,
                                             "attempt": attempt},
                      result={k: res.get(k) for k in ("exit_code", "session", "tool_calls", "seconds",
-                                                     "provider_error", "timed_out", "errors", "log")})
+                                                     "provider_error", "timed_out", "stopped_when_done",
+                                                     "errors", "log")})
             if not res.get("provider_error"):
                 return res
             attempt += 1
@@ -362,7 +408,8 @@ class Supervisor:
                     if nx["phase"] == "intake":
                         self._intake_tries += 1
                     res = self._agent(action["agent"], self._delegate_message(action), it,
-                                      action.get("summary") or action["agent"])
+                                      action.get("summary") or action["agent"],
+                                      done_check=self._done_check(action))
                     if res.get("provider_error"):
                         result = self._block("model provider unavailable after retries and fallbacks: "
                                              + "; ".join(res.get("errors") or [])[:150])

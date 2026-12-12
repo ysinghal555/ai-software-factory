@@ -167,6 +167,28 @@ class SupervisorTests(unittest.TestCase):
             json.dump({"pid": os.getpid(), "tick": _t.time()}, f)
         self.assertTrue(hb.is_running(self.pid))
 
+    def test_session_is_ended_once_the_factory_records_its_job_done(self):
+        import sys as _s, time as _t
+        from core import config as fconfig
+        from runner import supervisor as sv
+        cwd = os.path.join(self.tmp, "fakebin")
+        os.makedirs(cwd)
+        with open(os.path.join(cwd, "run"), "w") as f:  # stands in for `opencode run ...`
+            f.write("import json,time,sys\nprint(json.dumps({'type':'text','part':{'text':'working'}}),flush=True)\ntime.sleep(120)\n")
+        orig = fconfig.opencode_bin
+        fconfig.opencode_bin = lambda: _s.executable
+        try:
+            t0 = _t.time()
+            res = sv.run_opencode("x", "m/m", "msg", os.path.join(self.tmp, "s.jsonl"), "t", 300, cwd,
+                                  done_check=lambda: True, done_grace_s=0.5, poll_s=0.2)
+            self.assertLess(_t.time() - t0, 30)
+            self.assertTrue(res["stopped_when_done"])
+            self.assertFalse(res["timed_out"])
+            self.assertFalse(res["provider_error"])
+            self.assertEqual(res["exit_code"], 0)
+        finally:
+            fconfig.opencode_bin = orig
+
 
 if __name__ == "__main__":
     unittest.main()
