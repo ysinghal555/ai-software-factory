@@ -3,7 +3,7 @@
 **Date:** 2026-12-11  
 **Harness:** OpenCode  
 **Model:** Nemotron 3.5 Super VL 120B A12B (NVIDIA NIM)  
-**Factory root:** `C:\Users\yash.singhal_coditas\ai-software-factory`
+**Factory root:** `C:\Users\<user>\ai-software-factory`
 
 ## Verdict Key
 
@@ -154,7 +154,7 @@ Executed against `simulation/fixture-app` (real Python repo with unittest suite)
 | Field | Value |
 |-------|-------|
 | Command | `python -m unittest discover -s tests -v` |
-| Working directory | `C:\Users\yash.singhal_coditas\ai-software-factory\simulation\fixture-app` |
+| Working directory | `C:\Users\<user>\ai-software-factory\simulation\fixture-app` |
 | Exit code | 0 |
 | Test framework | unittest (stdlib) |
 | Tests collected | 10 |
@@ -221,9 +221,9 @@ Controlled scenario executed (new project → implement feature → change reque
 | 8 | Commands work | PASS | 8 commands all functional (init, build, status, validate, report, resume, change, audit) |
 | 9 | Codebase discovery works | PASS | discovery/standards.py scans repos, detects manifests/tests/config |
 | 10 | Project standards discovery works | PASS | project-profile.json + project-standards.md generated |
-| 11 | Potato documentation recognized | PASS | Conditional standard documented (Coditas internal only) |
-| 12 | Sunset UI documentation recognized | PASS | Conditional standard documented (Coditas internal only) |
-| 13 | Standards conditional & enforceable | PASS | is_coditas_internal heuristic; external/unknown projects not auto-injected |
+| 11 | Potato documentation recognized | PASS | Conditional standard documented (organisation-internal only) |
+| 12 | Sunset UI documentation recognized | PASS | Conditional standard documented (organisation-internal only) |
+| 13 | Standards conditional & enforceable | PASS | is_org_internal heuristic; external/unknown projects not auto-injected |
 | 14 | Orchestration deterministic | PASS | SQLite state, phase ordering, invariant validation |
 | 15 | Task dependencies work | PASS | ready_tasks() respects dependencies; tested |
 | 16 | Project state persists | PASS | SQLite WAL mode; resume tested |

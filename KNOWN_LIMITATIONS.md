@@ -1,7 +1,7 @@
 # AI Software Factory — Known Limitations
 
 **Date:** 2026-12-11  
-**Factory root:** `C:\Users\yash.singhal_coditas\ai-software-factory`
+**Factory root:** `C:\Users\<user>\ai-software-factory`
 
 This document lists all capabilities that are not implemented, partially implemented, not verified, dependent on external configuration, or unsupported. These limitations are documented honestly — none are hidden to obtain a readiness score.
 
@@ -48,7 +48,7 @@ This document lists all capabilities that are not implemented, partially impleme
 |---|------------|-----------|--------|
 | K10 | NVIDIA NIM API connectivity | `NVIDIA_API_KEY` environment variable (set, length 70, never logged) | API key present; actual NIM call made by OpenCode harness, not factory directly |
 | K10b | Organizer reporting endpoint | Reporting URL + auth token provided by organizer | NOT CONNECTED (`reporting.enabled = false`); no endpoint provided |
-| K10c | Potato / Sunset UI documentation | Official docs at potato.coditas.org / sunset-ui.therixai.com | Only accessed when project is Coditas internal; not auto-injected otherwise |
+| K10c | Potato / Sunset UI documentation | Official docs at <auth-docs-host> / <ui-kit-docs-host> | Only accessed when project is organisation-internal; not auto-injected otherwise |
 
 ---
 

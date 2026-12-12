@@ -7,8 +7,8 @@ Inspects a repository (or absence thereof) and produces:
 Each detected standard carries: standard ID, description, evidence source,
 applicability, verification status, enforcement mechanism.
 
-Standards are CONDITIONAL: Potato (Coditas auth) and Sunset UI (Coditas UI)
-apply only to Coditas internal applications. External client apps detect their
+Standards are CONDITIONAL: Potato (the organisation auth) and Sunset UI (the organisation UI)
+apply only to organisation-internal applications. External client apps detect their
 own standards; unknown projects record uncertainty.
 """
 
@@ -129,7 +129,7 @@ def discover_standards(repo_path: Optional[str], discovery: dict) -> tuple[dict,
     # ---- UI library detection ----
     if is_node:
         pkg = _read(os.path.join(repo_path, "package.json")) or ""
-        if "@coditas/sunset" in pkg or "sunset-ui" in pkg:
+        if "@org/sunset-ui" in pkg or "sunset-ui" in pkg:
             ui_lib.append("Sunset UI")
         if "material-ui" in pkg or "@mui/material" in pkg:
             ui_lib.append("Material UI")
@@ -137,7 +137,30 @@ def discover_standards(repo_path: Optional[str], discovery: dict) -> tuple[dict,
             ui_lib.append("Tailwind CSS")
 
     # ---- Standards registry (conditional) ----
-    is_coditas_internal = _guess_coditas_internal(repo_path, discovery)
+    is_org_internal = _guess_org_internal(repo_path, discovery)
+
+    # ---- UI kit actually used by the repo: always mandatory, whoever owns the app ----
+    ui_kit_rules: List[str] = []
+    ui_kit_used = False
+    if repo_path and os.path.isdir(repo_path):
+        try:
+            from floor import sunset as _kit  # noqa: E402
+
+            ui_kit_used = _kit.used_in_repo(repo_path)
+            ui_kit_rules = _kit.find_rules(repo_path).files
+        except Exception:  # noqa: BLE001 - discovery must not fail on this
+            ui_kit_used = "Sunset UI" in ui_lib
+    if ui_kit_used:
+        add_std(
+            "ui_kit",
+            "Sunset UI kit is used by this app: every new screen MUST use its components; "
+            "kit components must NOT be restyled (no className/style overrides, no CSS on "
+            "their classes, no other UI library). Read the kit's agent rules first.",
+            ", ".join(ui_kit_rules) or "node_modules/<scope>/sunset-ui/agents/llms.txt (after install)",
+            "this repository (dependency found in package.json)",
+            "verified" if ui_kit_rules else "unverified (run install, then cli.py ui-rules)",
+            "cli.py ui-guard on every UI diff + code review",
+        )
 
     # General standards that always apply when files exist.
     if discovery.get("readme"):
@@ -158,23 +181,23 @@ def discover_standards(repo_path: Optional[str], discovery: dict) -> tuple[dict,
         add_std("testing", "pytest configured as test framework",
                 "pytest", "Python projects", "inferred", "CI test step")
 
-    # ---- Conditional: Potato (Coditas auth) ----
-    if is_coditas_internal:
+    # ---- Conditional: Potato (the organisation auth) ----
+    if is_org_internal:
         add_std(
             "authentication",
-            "Potato — Login with Coditas (potato.coditas.org/docs/auth/overview). "
-            "REQUIRED for Coditas internal applications.",
-            "potato.coditas.org (official docs) — to be verified at runtime",
-            "Coditas internal applications only",
+            "Potato — organisation sign-in (<auth-docs-host>/docs/auth/overview). "
+            "REQUIRED for organisation-internal applications.",
+            "<auth-docs-host> (official docs) — to be verified at runtime",
+            "organisation-internal applications only",
             "unverified (docs access to be confirmed)",
             "Automated compliance check vs Potato docs; blocker if docs inaccessible and Potato mandatory",
         )
         add_std(
             "ui_library",
-            "Sunset UI (sunset-ui.therixai.com/docs/getting-started). "
-            "REQUIRED for Coditas internal applications.",
-            "sunset-ui.therixai.com (official docs) — to be verified at runtime",
-            "Coditas internal applications only",
+            "Sunset UI (<ui-kit-docs-host>/docs/getting-started). "
+            "REQUIRED for organisation-internal applications.",
+            "<ui-kit-docs-host> (official docs) — to be verified at runtime",
+            "organisation-internal applications only",
             "unverified (docs access to be confirmed)",
             "Prefer existing approved Sunset UI components; no custom replacements",
         )
@@ -182,13 +205,14 @@ def discover_standards(repo_path: Optional[str], discovery: dict) -> tuple[dict,
         add_std(
             "authentication",
             "Authentication standard: detect from existing implementation; "
-            "do NOT auto-inject Potato (Coditas-only).",
+            "do NOT auto-inject Potato (organisation-only).",
             "existing repo auth code / manifests",
             "external client or unknown project",
             "inferred",
             "Review existing auth pattern; record if none found",
         )
-        add_std(
+        if not ui_kit_used:
+          add_std(
             "ui_library",
             "UI library: use existing repo components; do NOT auto-inject Sunset UI.",
             "existing repo package.json / source",
@@ -223,16 +247,16 @@ def discover_standards(repo_path: Optional[str], discovery: dict) -> tuple[dict,
         "format_commands": format_cmds or ["none detected"],
         "environment_requirements": ["Node 24 / Python 3.12 / .NET 10 available locally"],
         "deployment_conventions": ["local-only; no remote push by factory"],
-        "applicable_organizational_standards": ["Potato auth + Sunset UI" if is_coditas_internal else "none auto-applied"],
-        "unknown_or_unverified_standards": ["Potato docs access", "Sunset UI docs access"] if is_coditas_internal else ["project type"],
+        "applicable_organizational_standards": ["Potato auth + Sunset UI" if is_org_internal else "none auto-applied"],
+        "unknown_or_unverified_standards": ["Potato docs access", "Sunset UI docs access"] if is_org_internal else ["project type"],
     }
 
     return profile, standards
 
 
-def _guess_coditas_internal(repo_path: Optional[str], discovery: dict) -> bool:
-    """Heuristic: is this a Coditas internal application? Never assume true."""
-    # Look for Coditas signals in README / AGENTS.md / config.
+def _guess_org_internal(repo_path: Optional[str], discovery: dict) -> bool:
+    """Heuristic: is this a organisation-internal application? Never assume true."""
+    # Look for the organisation signals in README / AGENTS.md / config.
     signals = 0
     for key in ("readme", "agents_md"):
         pass  # discovery values are file paths, not content

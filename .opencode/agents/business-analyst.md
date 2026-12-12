@@ -46,7 +46,7 @@ Understand the problem statement, identify business objectives, users, workflows
 
 - Problem statement (verbatim)
 - Codebase discovery findings (from Architect)
-- Organizational standards (Conditional: Potato / Sunset UI if Coditas internal)
+- Organizational standards (Conditional: Potato / Sunset UI if organisation-internal)
 
 ## Expected Output
 

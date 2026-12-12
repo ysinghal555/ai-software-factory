@@ -22,6 +22,18 @@ python factory/core/cli.py run --resume --project <id>  # resume after a crash o
 
 Inside the OpenCode TUI, `/factory-build <problem>` drives the same state machine.
 
+## Event run (progress board, push to main)
+
+```powershell
+copy .env.example .env          # fill in model, repo, board URL/token
+python factory/core/cli.py board ping
+.\run-factory.ps1 -ProblemFile .\problem.md
+```
+
+Heartbeat every minute from its own process, `done` at the end, commits and pushes to `main`
+under the factory's git identity, picks up new GitHub issues, follows the UI kit's agent rules.
+See [INSTRUCTION.md](INSTRUCTION.md).
+
 ## Web console
 
 A one-page front door (Sunset UI, no login): pick a model, optionally paste a key, type a problem statement, Build.
@@ -42,8 +54,8 @@ One-time setup on a machine:
 
 1. Python 3.12, Node 24, OpenCode CLI 2.5+; `pip install fastapi uvicorn httpx pytest` for the console.
 2. Keys as user env vars, then a new terminal: `setx NVIDIA_API_KEY "nvapi-..."` (build.nvidia.com), `setx BUILDATHON_LLM_API_KEY "..."`.
-3. Sunset UI registry token (npm.therixai.com setup page, lasts 30 days) in `%USERPROFILE%\.npmrc`:
-   `//npm.therixai.com/:_authToken=<token>`; the registry line is in `console/web/.npmrc`.
+3. Sunset UI registry (from the registry's setup page): `setx SUNSET_REGISTRY "https://<registry-host>/"`, and the
+   token in `%USERPROFILE%\.npmrc`: `//<registry-host>/:_authToken=<token>`. `console/web/.npmrc` reads `SUNSET_REGISTRY`.
 4. Check: `python factory/core/cli.py init`, `python -m pytest -q tests console/api`.
 
 ## How a run works
