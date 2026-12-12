@@ -77,3 +77,7 @@ Understand the problem statement, identify business objectives, users, workflows
 ## Reporting Format
 
 Structured requirements document + traceability matrix, delivered to the Orchestrator.
+
+## Skills to load
+
+Read before working: ba-spec, repo-first (in .opencode/skills/<name>/SKILL.md). Understanding comes first: follow SPEC.md exactly; no new libraries; smallest correct change.

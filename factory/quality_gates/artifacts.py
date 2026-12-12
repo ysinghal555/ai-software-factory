@@ -153,6 +153,22 @@ def active_req_ids(info: Dict[str, Any]) -> List[str]:
 
 # --------------------------------------------------------------------------- scenarios
 
+SPEC_SECTIONS = ("## Understanding", "## Stories", "## API contract", "## Edge cases",
+                 "## Assumptions", "## Out of scope")
+
+
+def check_spec(ws: str) -> List[str]:
+    """SPEC.md: understanding before code. Needs its sections and testable criteria."""
+    path = os.path.join(ws, "SPEC.md")
+    if not os.path.isfile(path):
+        return ["SPEC.md missing (write it from templates/SPEC.md)"]
+    text = open(path, encoding="utf-8").read()
+    errs = [f"SPEC.md missing section '{s}'" for s in SPEC_SECTIONS if s.lower() not in text.lower()]
+    if not re.search(r"\bGiven\b.+\bWhen\b.+\bThen\b", text, re.I):
+        errs.append("SPEC.md has no Given/When/Then acceptance criteria")
+    return errs
+
+
 def check_scenarios(ws: str, req_info: Dict[str, Any]) -> List[str]:
     text = _read(os.path.join(ws, "scenarios.md"))
     if text is None:

@@ -75,3 +75,7 @@ Implement backend functionality assigned by the Orchestrator: APIs, services, bu
 ## Reporting Format
 
 Task completion note with diff summary, test results, and evidence, delivered to the Orchestrator.
+
+## Skills to load
+
+Read before working: api-contract, test-first, minimal-change, repo-first (in .opencode/skills/<name>/SKILL.md). Understanding comes first: follow SPEC.md exactly; no new libraries; smallest correct change.

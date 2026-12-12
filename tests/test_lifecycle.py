@@ -249,6 +249,22 @@ def _w(ws, rel, text):
         f.write(text)
 
 
+SPEC_MD = """# SPEC
+## Understanding
+Notes board.
+## Stories
+- AC1: Given no notes When I add one Then it is listed
+## API contract
+POST /api/notes 201, 400
+## Edge cases
+Empty text.
+## Assumptions
+None.
+## Out of scope
+Auth.
+"""
+
+
 @unittest.skipUnless(HAVE_PW and shutil.which("git"), "needs playwright + git")
 class LifecycleEndToEnd(unittest.TestCase):
     @classmethod
@@ -323,6 +339,8 @@ class LifecycleEndToEnd(unittest.TestCase):
                     continue  # next() must hand the problems back to the analyst
                 self.assertIn("Traceability", a["instruction"])  # gate problems are fed back
                 _w(ws, "requirements.md", REQUIREMENTS_MD.format(problem=PROBLEM, ui=UI_SECTION, trace=TRACE_SECTION))
+                self.assertIn("SPEC.md", a["instruction"])
+                _w(ws, "SPEC.md", SPEC_MD)
             elif ph == "challenge":
                 _w(ws, "scenarios.md", SCENARIOS)
             elif ph == "architecture":

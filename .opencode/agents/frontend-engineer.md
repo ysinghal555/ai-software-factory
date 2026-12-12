@@ -85,3 +85,7 @@ Implement frontend functionality assigned by the Orchestrator: UI components, pa
 ## Reporting Format
 
 Task completion note with diff summary, test results, and evidence, delivered to the Orchestrator.
+
+## Skills to load
+
+Read before working: sunset-ui, test-first, minimal-change, repo-first (in .opencode/skills/<name>/SKILL.md). Understanding comes first: follow SPEC.md exactly; no new libraries; smallest correct change.

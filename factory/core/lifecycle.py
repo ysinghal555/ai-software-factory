@@ -171,6 +171,36 @@ class Lifecycle:
         if self.changes(pid):
             self.write_changes_md(pid)
 
+    PHASE_BUDGET_MIN = {"discovery": 5, "analysis": 15, "challenge": 5, "architecture": 10,
+                        "planning": 3, "implementation": 55, "review": 8, "qa": 12,
+                        "security_performance": 5, "validation": 7}
+
+    def over_budget(self, pid: str, phase: str) -> int:
+        """Minutes this phase has run when past its budget (config phase_budget_minutes), else 0."""
+        budget = {**self.PHASE_BUDGET_MIN, **(self.cfg.get("phase_budget_minutes") or {})}.get(phase)
+        row = self.state.conn.execute(
+            "SELECT started_at FROM phases WHERE project_id=? AND phase=?", (pid, phase)).fetchone()
+        if not budget or not row or not row[0]:
+            return 0
+        started = datetime.fromisoformat(row[0])
+        if started.tzinfo is None:
+            started = started.replace(tzinfo=timezone.utc)
+        mins = int((datetime.now(timezone.utc) - started).total_seconds() // 60)
+        return mins if mins > budget else 0
+
+    def is_node(self, pid: str) -> bool:
+        return os.path.isfile(os.path.join(self.ws(pid), "package.json"))
+
+    def _stack_note(self, pid: str) -> str:
+        """Existing repo decides the stack; no new libraries."""
+        if not self.is_node(pid):
+            return ""
+        return ("\nEXISTING REPOSITORY: follow its stack, folder layout, naming and test style exactly "
+                "(read package.json, existing routes/pages and existing tests first). Do NOT add any "
+                "dependency that is not already in a package.json; if one is truly unavoidable, give a "
+                "one-line reason under '## Dependencies' in architecture.md. Tests use the repo's own "
+                "runner (e.g. Vitest), never pytest. Skills: .opencode/skills/repo-first, minimal-change.")
+
     def _changes_note(self, pid: str, what: str) -> str:
         ids = [c["change_id"] for c in self.open_changes(pid)]
         if not ids:
@@ -200,6 +230,8 @@ class Lifecycle:
                     errs.append(f"{f} missing")
         elif phase == "analysis":
             errs, _ = A.check_requirements(ws)
+            if self.phase_status(pid).get("analysis") != "completed":  # older projects keep delivering
+                errs += A.check_spec(ws)
             errs += [f"change {c} has no requirement in requirements.md (tag it with {c})"
                      for c in self.change_gaps(pid, "requirements.md")]
         elif phase == "challenge":
@@ -496,6 +528,12 @@ class Lifecycle:
                     self.reporter.status_event(pid)
                 return self._result(pid, "BLOCKED", phase, {"type": "blocked", "summary": blocked})
             action = self._action_for(pid, phase, errs)
+            over = self.over_budget(pid, phase)
+            if over and action.get("instruction") is not None:
+                action["instruction"] += (
+                    f"\nTIME BUDGET: this step has run {over} min, past its budget. Finish it NOW with "
+                    f"the smallest correct result: take the safest default for anything open, record it "
+                    f"as an assumption, and do not start optional work.")
             if self.project(pid).get("run_status") != "working":
                 self.state.set_activity(pid, action["summary"], "working")
                 if self.reporter:
@@ -591,11 +629,19 @@ class Lifecycle:
                         + fix)}
         if phase == "analysis":
             return {"type": "delegate", "agent": "business-analyst",
-                    "summary": "Business analyst writing requirements",
+                    "summary": "Business analyst writing the spec (requirements, contract, edge cases)",
                     "instruction": (
-                        f"Write {ws}/requirements.md following the template "
-                        f"{P['templates']}/requirements.md exactly. Inputs: the verbatim problem "
-                        f"statement {P['problem']}, {ws}/project-standards.md. Classify every requirement "
+                        f"UNDERSTAND FIRST (skill .opencode/skills/ba-spec). Read the verbatim problem "
+                        f"statement {P['problem']}, {ws}/project-standards.md and, if the workspace has "
+                        f"code, its README, data model, routes/pages and EXISTING TESTS (they show how the "
+                        f"hidden acceptance tests are likely written). Then write, in this one step, three files:\n"
+                        f"1. {ws}/SPEC.md following {P['templates']}/SPEC.md: stories with Given/When/Then "
+                        f"acceptance criteria, the API contract (method, path, request, response, every "
+                        f"status code and error shape), data changes, UI states, assumptions, out of scope.\n"
+                        f"2. {ws}/scenarios.md following {P['templates']}/scenarios.md (edge cases for EVERY "
+                        f"requirement id).\n"
+                        f"3. {ws}/requirements.md following the template "
+                        f"{P['templates']}/requirements.md exactly. Classify every requirement "
                         f"(CONFIRMED/VERIFIED/INFERRED/PROPOSED/UNKNOWN/BLOCKED). Do not ask the user "
                         f"questions: when something is ambiguous, choose the safest sensible default, mark "
                         f"it INFERRED and write the rationale. Declare the '**Interface:**' line "
@@ -605,7 +651,8 @@ class Lifecycle:
                           "amend requirements for each change and put its change id (e.g. "
                           "'(CHG-1a2b3c)') in that requirement's text.")
                         + fix),
-                    "then": [f"{CLI} check --project {pid} --phase analysis"]}
+                    "then": [f"{CLI} check --project {pid} --phase analysis",
+                             f"{CLI} check --project {pid} --phase challenge"]}
         if phase == "challenge":
             return {"type": "delegate", "agent": "business-analyst",
                     "summary": "Challenging requirements (edge cases)",
@@ -623,18 +670,22 @@ class Lifecycle:
                         f"Produce three files in {ws}:\n"
                         f"1. architecture.md following {P['templates']}/architecture.md (sections: "
                         f"Overview, Components, Interfaces, Data, Error Handling, Security, Testing Strategy, "
-                        f"Run Instructions). Choose the simplest justified stack; prefer Python (FastAPI + "
-                        f"vanilla HTML/JS for web UIs) unless the existing repository dictates otherwise. "
+                        f"Run Instructions). Base it on {ws}/SPEC.md. If the workspace already has code, follow "
+                        f"its stack and structure exactly; only for an empty workspace choose the simplest "
+                        f"stack (Python FastAPI + vanilla HTML/JS). No new libraries, no extra layers or "
+                        f"abstractions the spec does not need. "
                         f"The frontend must call the API with RELATIVE urls (e.g. fetch('/api/x')), never a "
                         f"hard-coded host or port. Runtime data (JSON stores, SQLite files, uploads) must "
                         f"live under data/ (created at startup, configurable by env var) and never use the "
                         f"factory's own file names (tasks.json, factory.json, requirements.md).\n"
                         f"2. factory.json following {P['templates']}/factory.json - how to start the app "
                         f"({{port}} and {{python}} placeholders) and its health path.\n"
-                        f"3. tasks.json following {P['templates']}/tasks.json: 3-12 coarse tasks, each with "
+                        f"3. tasks.json following {P['templates']}/tasks.json: 3-8 coarse tasks (independent API and "
+                        f"UI work as separate tasks), each with "
                         f"id, description, agent (backend-engineer|frontend-engineer), requirements "
                         f"(REQ ids), depends_on, files, acceptance_criteria. Every non-BLOCKED requirement "
-                        f"must be covered. Include a requirements.txt task (or put it in the first task)."
+                        f"must be covered. For a Python app include a requirements.txt task (or put it in the "
+                        f"first task)." + self._stack_note(pid)
                         + self._changes_note(pid, "Keep every existing task and its id unchanged "
                           "(finished work stays finished); ADD new tasks (next free ids) for the "
                           "changed requirements and put the change id in each new task's description.")
@@ -699,6 +750,8 @@ class Lifecycle:
             return {"type": "delegate", "agent": "independent-validator",
                     "summary": "Independent validation against the problem statement",
                     "instruction": (
+                        f"Check every story and acceptance criterion in {ws}/SPEC.md (and CHANGES.md) "
+                        f"against the running app and tests. "
                         f"Independently validate {ws} against the VERBATIM problem statement "
                         f"{P['problem']} and every requirement in {ws}/requirements.md. Do not trust "
                         f"other agents' claims; use evidence: run `{CLI} test run --project {pid} --suite "
@@ -755,8 +808,13 @@ class Lifecycle:
                     f"Acceptance criteria:\n- " + "\n- ".join(t["acceptance_criteria"]) + "\n"
                     f"Architecture: {ws}/architecture.md; run config: {ws}/factory.json. "
                     f"Already completed tasks: {', '.join(done) or 'none'}.\n"
-                    f"Write the code AND unit tests under {ws}/tests/ (pytest, test_*.py) that prove each "
-                    f"acceptance criterion. Frontend code must call the API with relative URLs and every "
+                    f"TEST FIRST (skill .opencode/skills/test-first): write one test per acceptance "
+                    f"criterion, then the smallest code that passes it. "
+                    + (f"Put tests next to the repo's existing tests, in its own test style and runner. "
+                       if self.is_node(pid) else
+                       f"Unit tests go under {ws}/tests/ (pytest, test_*.py). ")
+                    + f"Keep the API exactly as in {ws}/SPEC.md (paths, status codes, error shapes). "
+                    f"No new dependencies. Every test must prove an acceptance criterion. Frontend code must call the API with relative URLs and every "
                     f"button/control must be wired to a handler. Do not ask questions; decide and note "
                     f"assumptions in code comments. When done, submit (the factory runs the tests "
                     f"itself):\n{CLI} task submit --project {pid} --task {t['task_id']}\n"
