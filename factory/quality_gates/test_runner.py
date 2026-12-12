@@ -90,7 +90,10 @@ def parse_junit(path: str) -> Optional[Dict[str, int]]:
 _JEST = re.compile(r"Tests:\s+(?:(\d+)\s+failed,\s+)?(?:\d+\s+skipped,\s+)?(?:(\d+)\s+passed,\s+)?(\d+)\s+total")
 
 
-_VITEST = re.compile(r"^\s*Tests\s+(?:(\d+) failed)?\s*\|?\s*(?:(\d+) passed)?", re.M)
+# Vitest summary "Tests  2 failed | 10 passed (12)". In a pnpm workspace every line is prefixed
+# ("apps/api test:   Tests  37 passed (37)") and there is one per package: sum them all. Never
+# the "Test Files  5 passed" line (found live: a 46-test run was recorded as 5).
+_VITEST = re.compile(r"(?:^|[:\s])Tests\s+(?:(\d+) failed)?\s*\|?\s*(?:(\d+) passed)?", re.M)
 
 
 def node_commands(code_dir: str) -> Dict[str, str]:
@@ -102,9 +105,10 @@ def node_commands(code_dir: str) -> Dict[str, str]:
 
 
 def parse_text_counts(output: str) -> Optional[Dict[str, int]]:
-    v = _VITEST.search(output)  # Vitest: "Tests  2 failed | 10 passed (12)"
-    if v and (v.group(1) or v.group(2)):
-        fl, p = int(v.group(1) or 0), int(v.group(2) or 0)
+    vs = [v for v in _VITEST.finditer(output) if v.group(1) or v.group(2)]
+    if vs:  # Vitest, one summary per workspace package
+        fl = sum(int(v.group(1) or 0) for v in vs)
+        p = sum(int(v.group(2) or 0) for v in vs)
         return {"collected": p + fl, "passed": p, "failed": fl, "skipped": 0}
     m = _JEST.search(output)
     if m:

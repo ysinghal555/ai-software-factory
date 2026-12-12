@@ -376,5 +376,14 @@ class AgentConfigTests(unittest.TestCase):
             self.assertRegex(self._front(f), r"edit:\s*\n\s+\"\*\": deny|edit: deny")
 
 
+class TestCountParsing(unittest.TestCase):
+    def test_pnpm_workspace_vitest_counts_are_summed_and_test_files_ignored(self):
+        out = ("apps/api test:  Test Files  5 passed (5)\napps/api test:       Tests  37 passed (37)\n"
+               "apps/web test:  Test Files  1 failed | 3 passed (4)\n"
+               "apps/web test:       Tests  2 failed | 7 passed (9)\n")
+        self.assertEqual(test_runner.parse_text_counts(out),
+                         {"collected": 46, "passed": 44, "failed": 2, "skipped": 0})
+
+
 if __name__ == "__main__":
     unittest.main()
