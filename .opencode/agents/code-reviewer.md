@@ -75,3 +75,7 @@ screen is not built from the kit's components (rules: files printed by `cli.py u
 ## Reporting Format
 
 Review decision record delivered to the Orchestrator.
+
+## Skills to load
+
+Read before working: minimal-change, api-contract, sunset-ui (in .opencode/skills/<name>/SKILL.md). Understanding comes first: follow SPEC.md exactly; no new libraries; smallest correct change.

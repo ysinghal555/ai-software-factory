@@ -79,3 +79,7 @@ Independently compare the final implementation against: original problem stateme
 ## Reporting Format
 
 Independent validation report with verdict, evidence, and gaps, delivered to the Orchestrator.
+
+## Skills to load
+
+Read before working: ba-spec (in .opencode/skills/<name>/SKILL.md). Understanding comes first: follow SPEC.md exactly; no new libraries; smallest correct change.

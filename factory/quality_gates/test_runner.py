@@ -90,7 +90,22 @@ def parse_junit(path: str) -> Optional[Dict[str, int]]:
 _JEST = re.compile(r"Tests:\s+(?:(\d+)\s+failed,\s+)?(?:\d+\s+skipped,\s+)?(?:(\d+)\s+passed,\s+)?(\d+)\s+total")
 
 
+_VITEST = re.compile(r"^\s*Tests\s+(?:(\d+) failed)?\s*\|?\s*(?:(\d+) passed)?", re.M)
+
+
+def node_commands(code_dir: str) -> Dict[str, str]:
+    """Install/test commands for a Node repo: FACTORY_CMD_* env, else pnpm/npm by lockfile."""
+    pm = "pnpm" if os.path.isfile(os.path.join(code_dir, "pnpm-lock.yaml")) else "npm"
+    return {"install": os.environ.get("FACTORY_CMD_INSTALL") or (
+                "pnpm install --frozen-lockfile" if pm == "pnpm" else "npm install"),
+            "test": os.environ.get("FACTORY_CMD_TEST") or f"{pm} test"}
+
+
 def parse_text_counts(output: str) -> Optional[Dict[str, int]]:
+    v = _VITEST.search(output)  # Vitest: "Tests  2 failed | 10 passed (12)"
+    if v and (v.group(1) or v.group(2)):
+        fl, p = int(v.group(1) or 0), int(v.group(2) or 0)
+        return {"collected": p + fl, "passed": p, "failed": fl, "skipped": 0}
     m = _JEST.search(output)
     if m:
         failed = int(m.group(1) or 0)
@@ -174,11 +189,17 @@ def run_suite(code_dir: str, kind: str, timeout: int = 1200) -> Dict[str, Any]:
             env["APP_BASE_URL"] = app_started["base_url"]
 
         if use_npm:
-            cmd = ["npm", "test", "--silent"]
+            nc = node_commands(code_dir)
             env["CI"] = "true"
-            r = subprocess.run(" ".join(cmd), cwd=code_dir, shell=True, capture_output=True,
+            pre = ""
+            if not os.path.isdir(os.path.join(code_dir, "node_modules")):
+                i = subprocess.run(nc["install"], cwd=code_dir, shell=True, capture_output=True,
+                                   text=True, timeout=timeout, env=env)
+                pre = f"$ {nc['install']} (exit {i.returncode})\n{(i.stdout or '')[-1500:]}{(i.stderr or '')[-1500:]}\n"
+            cmd = [nc["test"]]
+            r = subprocess.run(nc["test"], cwd=code_dir, shell=True, capture_output=True,
                                text=True, timeout=timeout, env=env)
-            out = (r.stdout or "") + "\n" + (r.stderr or "")
+            out = pre + (r.stdout or "") + "\n" + (r.stderr or "")
             counts = parse_text_counts(out)
         else:
             junit = os.path.join(_log_dir(code_dir), f"junit-{kind}-{stamp}.xml")

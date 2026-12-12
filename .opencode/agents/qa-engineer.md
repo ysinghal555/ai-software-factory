@@ -81,3 +81,7 @@ Execute the project's testing tools: unit, integration, API, complete user journ
 ## Reporting Format
 
 Test execution report + defect log, delivered to the Orchestrator.
+
+## Skills to load
+
+Read before working: test-first, api-contract (in .opencode/skills/<name>/SKILL.md). Understanding comes first: follow SPEC.md exactly; no new libraries; smallest correct change.

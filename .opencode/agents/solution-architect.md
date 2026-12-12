@@ -77,3 +77,7 @@ Select the simplest justified architecture for the project, following existing r
 ## Reporting Format
 
 Architecture document + design notes, delivered to the Orchestrator.
+
+## Skills to load
+
+Read before working: repo-first, minimal-change, api-contract (in .opencode/skills/<name>/SKILL.md). Understanding comes first: follow SPEC.md exactly; no new libraries; smallest correct change.

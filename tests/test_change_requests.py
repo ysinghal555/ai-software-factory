@@ -103,5 +103,18 @@ class ChangeRequestTests(unittest.TestCase):
         self.assertEqual({t["task_id"]: t["status"] for t in self.state.list_tasks(self.pid)}[tid], "complete")
 
 
+    def test_phase_over_budget_and_spec_gate(self):
+        from quality_gates import artifacts as A
+        self.assertEqual(self.ctx.lc.over_budget(self.pid, "analysis"), 0)
+        self.state.conn.execute("UPDATE phases SET started_at='2020-01-01T00:00:00+00:00' "
+                                "WHERE project_id=? AND phase='analysis'", (self.pid,))
+        self.state.conn.commit()
+        self.assertGreater(self.ctx.lc.over_budget(self.pid, "analysis"), 15)
+        self.assertEqual(A.check_spec(self.ws), ["SPEC.md missing (write it from templates/SPEC.md)"])
+        self._write("SPEC.md", "## Understanding\n## Stories\nAC1: Given a When b Then c\n"
+                    "## API contract\n## Edge cases\n## Assumptions\n## Out of scope\n")
+        self.assertEqual(A.check_spec(self.ws), [])
+
+
 if __name__ == "__main__":
     unittest.main()
