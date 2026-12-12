@@ -58,6 +58,17 @@ class ChangeRequestTests(unittest.TestCase):
         self.assertIn(cid, note)
         self.assertIn("CHANGES.md", note)
 
+    def test_change_request_never_waits_on_a_human(self):
+        # Found live: a mid-run change was recorded as an intervention without a response and
+        # next() returned WAITING_HUMAN, stopping an autonomous run.
+        self.C.change_request(self.ctx, self.pid, "Add a daily goal shown next to the count")
+        nx = self.ctx.lc.next(self.pid)
+        self.assertNotEqual(nx["status"], "WAITING_HUMAN", nx)
+        self.assertEqual(self.state.count_interventions(self.pid), 1)  # still honestly counted
+        # a real escalation still waits
+        self.C.escalate(self.ctx, self.pid, "Which payment provider must be used?")
+        self.assertEqual(self.ctx.lc.next(self.pid)["status"], "WAITING_HUMAN")
+
     def test_empty_and_duplicate_changes(self):
         self.assertFalse(self.C.change_request(self.ctx, self.pid, "  ")["ok"])
         a = self.C.change_request(self.ctx, self.pid, "Add export to CSV")

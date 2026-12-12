@@ -485,7 +485,10 @@ class Lifecycle:
             return self._result(pid, "DONE", "delivery", {"type": "done",
                                 "summary": "Project delivered."})
         pending_human = self.state.conn.execute(
-            "SELECT * FROM interventions WHERE project_id = ? AND response IS NULL", (pid,)).fetchone()
+            # Only a real open question (escalation) waits for a human. A change request is human
+            # input that is already decided ("worked into the run"); it must not stop the run.
+            "SELECT * FROM interventions WHERE project_id = ? AND response IS NULL AND decision IS NULL",
+            (pid,)).fetchone()
         if pending_human:
             self.activity(pid, f"Waiting on human: {pending_human['reason'][:150]}", "waiting_on_human")
             return self._result(pid, "WAITING_HUMAN", self.current_phase(pid), {
