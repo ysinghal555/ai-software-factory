@@ -1,13 +1,19 @@
 {
   "_comment": "Non-secret factory configuration. Secrets (API keys, FACTORY_FLOOR_TOKEN) come from environment variables only.",
   "model": "openrouter/deepseek/deepseek-v4.1-flash",
-  "fallback_models": ["openrouter/z-ai/glm-5.3-flash", "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/mistralai/mistral-large-4-1t-a52b", "nvidia/minimaxai/minimax-m3.1-flash", "buildathon/qwen3-coder-next"],
+  "fallback_models": [
+    "openrouter/z-ai/glm-5.3-flash",
+    "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "nvidia/mistralai/mistral-large-4-1t-a52b",
+    "nvidia/minimaxai/minimax-m3.1-flash",
+    "buildathon/qwen3-coder-next"
+  ],
   "agent_models": {
-    "_comment": "Planning and judgement roles use the strongest model; builders use the default (fast) model. Each still falls back along fallback_models.",
-    "business-analyst": "nvidia/mistralai/mistral-large-4-1t-a52b",
-    "solution-architect": "nvidia/mistralai/mistral-large-4-1t-a52b",
-    "code-reviewer": "nvidia/mistralai/mistral-large-4-1t-a52b",
-    "independent-validator": "nvidia/mistralai/mistral-large-4-1t-a52b"
+    "_comment": "Per-role models (each still falls back along fallback_models). All roles on DeepSeek V4.1 Flash: the NVIDIA endpoint was too slow for planning at the event.",
+    "business-analyst": "openrouter/deepseek/deepseek-v4.1-flash",
+    "solution-architect": "openrouter/deepseek/deepseek-v4.1-flash",
+    "code-reviewer": "openrouter/deepseek/deepseek-v4.1-flash",
+    "independent-validator": "openrouter/deepseek/deepseek-v4.1-flash"
   },
   "supervisor": {
     "max_iterations": 120,
