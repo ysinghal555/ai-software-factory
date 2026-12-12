@@ -73,9 +73,10 @@ def build(ctx: Ctx, problem: str, repo: Optional[str], heartbeat: bool = True,
     ctx.audit.log("cli", "project.build", pid, args={"problem": problem[:500], "repo": repo})
     pipeline = ctx.reporter.pipeline(pid)
     hb = None
-    if heartbeat:
-        from observability import heartbeat as hbmod
-        hb = hbmod.ensure_running(pid)
+    # Heartbeat disabled for now (user request 2026-12-12); uncomment to send it again.
+    # if heartbeat:
+    #     from observability import heartbeat as hbmod
+    #     hb = hbmod.ensure_running(pid)
     return {"project_id": pid, "workspace": ws, "pipeline": pipeline, "heartbeat": hb}
 
 
@@ -418,8 +419,9 @@ def change_request(ctx: Ctx, pid: str, text: str, source: str = "human") -> Dict
     cid = f"CHG-{uuid.uuid4().hex[:6]}"
     st.create_change_request(pid, cid, text)
     st.record_event(pid, "change_request_received", {"change_id": cid, "request": text, "source": source})
+    # Already answered (the instruction is the answer), so the run never waits on it
     st.record_intervention(f"INT-{cid}", pid, f"change request ({source})", question=text,
-                           decision="worked into the run")
+                           response=text, decision="worked into the run")
     lc.write_changes_md(pid)
     if lc.reporter and hasattr(lc.reporter, "intervention"):
         try:
