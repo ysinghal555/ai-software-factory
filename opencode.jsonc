@@ -6,7 +6,7 @@
 
   // Default model for interactive sessions. Headless runs pick the model with
   // `cli.py run --model provider/model`, the FACTORY_MODEL env var, or factory/config.json.
-  "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "model": "buildathon/qwen3-coder-next",
 
   "provider": {
     // NVIDIA NIM (OpenAI-compatible). Needs NVIDIA_API_KEY.

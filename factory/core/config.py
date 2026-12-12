@@ -23,7 +23,7 @@ _PACKAGE_DIR = os.path.dirname(_CORE_DIR)          # .../factory
 _DEFAULT_ROOT = os.path.dirname(_PACKAGE_DIR)       # .../ai-software-factory
 
 DEFAULTS: Dict[str, Any] = {
-    "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "model": "buildathon/qwen3-coder-next",
     "fallback_models": [],
     "supervisor": {
         "max_iterations": 120,
