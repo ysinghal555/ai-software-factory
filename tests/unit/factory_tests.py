@@ -352,7 +352,7 @@ class LifecycleInvariantTests(unittest.TestCase):
 
     def test_delivered_but_pending_phase_is_violation(self):
         """Project marked delivered with a pending phase is inconsistent."""
-        self.state.update_project("p", status="delivered", current_phase="delivery")
+        self.state.update_project("p", status="delivered", current_phase="delivery", _allow_delivery=True)
         # leave discovery pending
         violations = self.state.validate_lifecycle_invariants("p")
         self.assertGreaterEqual(len(violations), 1)
@@ -362,7 +362,7 @@ class LifecycleInvariantTests(unittest.TestCase):
         """Project delivered but current_phase is not 'delivery'."""
         for ph in FactoryState.PHASE_ORDER:
             self._set_phase(ph, "completed")
-        self.state.update_project("p", status="delivered", current_phase="planning")
+        self.state.update_project("p", status="delivered", current_phase="planning", _allow_delivery=True)
         violations = self.state.validate_lifecycle_invariants("p")
         self.assertGreaterEqual(len(violations), 1)
         self.assertTrue(any("current_phase" in v["rule"] for v in violations))
@@ -371,7 +371,7 @@ class LifecycleInvariantTests(unittest.TestCase):
         """Fully completed project with current_phase=delivery is consistent."""
         for ph in FactoryState.PHASE_ORDER:
             self._set_phase(ph, "completed")
-        self.state.update_project("p", status="delivered", current_phase="delivery")
+        self.state.update_project("p", status="delivered", current_phase="delivery", _allow_delivery=True)
         self.assertEqual(self.state.validate_lifecycle_invariants("p"), [])
         self.assertTrue(self.state.lifecycle_is_consistent("p"))
 
@@ -441,96 +441,57 @@ class IdempotentChangeRequestTests(unittest.TestCase):
 
 
 class EvidenceBasedValidationTests(unittest.TestCase):
-    """Validation must require evidence, not just task completion."""
+    """Delivery requires real evidence, not task completion or self-reported gates.
+
+    Rewritten for the hardened factory: the old `_gather_validation_evidence`
+    returned PASS for a *simulated* task with evidence "done" and self-recorded
+    gate rows - exactly how proj_79c4fdb7a0 was falsely delivered. The delivery
+    gate (Lifecycle.delivery_blockers) must refuse all of these.
+    """
 
     def setUp(self):
-        self.tmpdb = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-        self.tmpdb.close()
-        self.state = FactoryState(self.tmpdb.name)
-        self.state.create_project("p", "n", "stmt", "/tmp/ws", None)
-        os.makedirs("/tmp/ws", exist_ok=True)
+        self.tmp = tempfile.mkdtemp()
+        self.state = FactoryState(os.path.join(self.tmp, "f.db"))
+        self.state.create_project("p", "n", "stmt", self.tmp, None)
+        from core.lifecycle import Lifecycle
+        self.lc = Lifecycle(self.state, {"limits": {}, "git": {"enabled": False}})
+        self.state.create_task({
+            "task_id": "T-1", "project_id": "p", "agent": "backend-engineer",
+            "execution_mode": "simulated", "description": "do X", "requirement_id": "REQ-001",
+            "dependencies": [], "file_ownership": [], "acceptance_criteria": ["c1"],
+        })
+        self.state.complete_task("T-1", "complete", evidence="done")
 
     def tearDown(self):
         self.state.close()
-        for path in (self.tmpdb.name,):
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_no_evidence_returns_not_verified(self):
-        """A project with tasks complete but no test/review/gate evidence is NOT VERIFIED."""
-        self.state.create_task({
-            "task_id": "T-1", "project_id": "p", "agent": "backend-engineer",
-            "execution_mode": "simulated", "description": "do X",
-            "requirement_id": "REQ-001",
-            "dependencies": [], "file_ownership": [],
-            "acceptance_criteria": ["c1"],
-        })
-        self.state.complete_task("T-1", "complete", evidence="done")
-        from core.cli import _gather_validation_evidence
-        evidence = _gather_validation_evidence(self.state, "p")
-        self.assertNotEqual(evidence["verdict"], "PASS")
-        self.assertIn(evidence["verdict"], ("NOT VERIFIED", "BLOCKED"))
-        self.assertFalse(evidence["checks"]["tests_executed"])
-        self.assertFalse(evidence["checks"]["all_quality_gates_pass"])
-        self.assertFalse(evidence["checks"]["all_tasks_reviewed"])
+    def test_no_evidence_is_not_deliverable(self):
+        b = " | ".join(self.lc.delivery_blockers("p"))
+        for needle in ("must be REAL", "placeholder evidence", "not accepted by code review",
+                       "unit tests: no passing run", "phase analysis not completed"):
+            self.assertIn(needle, b)
 
-    def test_full_evidence_returns_pass(self):
-        """A project with all evidence passes validation."""
-        self.state.create_task({
-            "task_id": "T-1", "project_id": "p", "agent": "backend-engineer",
-            "execution_mode": "simulated", "description": "do X",
-            "requirement_id": "REQ-001",
-            "dependencies": [], "file_ownership": [],
-            "acceptance_criteria": ["c1"], "evidence": "done",
-        })
-        self.state.complete_task("T-1", "complete", evidence="done")
-        # test evidence
+    def test_self_reported_gates_and_events_are_not_evidence(self):
+        """Gate rows / review events written directly (not via the evidence API) do not count."""
         self.state.record_test_result("r1", "p", "T-1", "suite", 1, 0, "ok")
-        # quality gates
-        self.state.record_quality_gate("p", "discovery", "standards_discovered", True, "e")
-        self.state.record_quality_gate("p", "analysis", "requirements_complete", True, "e")
-        self.state.record_quality_gate("p", "architecture", "design_reviewed", True, "e")
-        self.state.record_quality_gate("p", "implementation", "tests_pass", True, "e")
-        self.state.record_quality_gate("p", "review", "review_accept", True, "e")
-        self.state.record_quality_gate("p", "qa", "qa_pass", True, "e")
-        self.state.record_quality_gate("p", "validation", "validation_pass", True, "e")
-        # review event
-        self.state.record_event("p", "task_reviewed", {
-            "task_id": "T-1", "decision": "ACCEPT",
-        })
-        # lifecycle: complete all phases
+        for ph, g in (("qa", "qa_pass"), ("review", "review_accept"), ("validation", "validation_pass")):
+            self.state.record_quality_gate("p", ph, g, True, "e")
+        self.state.record_event("p", "task_reviewed", {"task_id": "T-1", "decision": "ACCEPT"})
         for ph in FactoryState.PHASE_ORDER:
             self.state.set_phase("p", ph, "completed")
-        self.state.update_project("p", status="delivered", current_phase="delivery")
+        ok, blockers = self.lc.deliver("p")
+        self.assertFalse(ok)
+        b = " | ".join(blockers)
+        self.assertIn("must be REAL", b)
+        self.assertIn("not accepted by code review", b)
+        self.assertIn("unit tests: no passing run", b)  # suite 'suite' is not a factory unit run
+        self.assertNotEqual(self.state.get_project("p")["status"], "delivered")
 
-        from core.cli import _gather_validation_evidence
-        evidence = _gather_validation_evidence(self.state, "p")
-        self.assertEqual(evidence["verdict"], "PASS")
-        self.assertTrue(evidence["checks"]["tasks_complete"])
-        self.assertTrue(evidence["checks"]["tests_all_pass"])
-        self.assertTrue(evidence["checks"]["all_quality_gates_pass"])
-        self.assertTrue(evidence["checks"]["all_tasks_reviewed"])
-        self.assertTrue(evidence["checks"]["lifecycle_consistent"])
-
-    def test_failed_tests_block_validation(self):
-        """Failed tests produce BLOCKED/NOT VERIFIED, never PASS."""
-        self.state.create_task({
-            "task_id": "T-1", "project_id": "p", "agent": "backend-engineer",
-            "execution_mode": "simulated", "description": "do X",
-            "requirement_id": "REQ-001",
-            "dependencies": [], "file_ownership": [],
-            "acceptance_criteria": ["c1"], "evidence": "done",
-        })
-        self.state.complete_task("T-1", "complete", evidence="done")
-        self.state.record_test_result("r1", "p", "T-1", "suite", 0, 2, "fail")
-        self.state.record_quality_gate("p", "qa", "qa_pass", False, "tests failed")
-        from core.cli import _gather_validation_evidence
-        evidence = _gather_validation_evidence(self.state, "p")
-        self.assertNotEqual(evidence["verdict"], "PASS")
-        self.assertFalse(evidence["checks"]["tests_all_pass"])
-        self.assertFalse(evidence["checks"]["all_quality_gates_pass"])
+    def test_failed_tests_block_delivery(self):
+        self.state.record_test_result("r1", "p", "T-1", "unit", 3, 2, "fail", kind="unit")
+        self.assertIn("unit tests: no passing run", self.lc.delivery_blockers("p"))
 
 
 if __name__ == "__main__":

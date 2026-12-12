@@ -1,0 +1,102 @@
+"""Supervisor behaviour with a fake model runner (no LLM): retries, fallback, stall, budgets."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "factory"))
+
+
+class SupervisorTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.env = dict(os.environ)
+        os.environ.update({"FACTORY_HOME": self.tmp, "FACTORY_DB": os.path.join(self.tmp, "f.db")})
+        for k in ("FACTORY_FLOOR_URL", "FACTORY_FLOOR_TOKEN"):
+            os.environ.pop(k, None)
+        from observability import usage as usage_mod
+        self._orig = usage_mod.read_opencode_stats
+        usage_mod.read_opencode_stats = lambda *a, **k: None
+        from observability import heartbeat
+        self._orig_hb = heartbeat.ensure_running
+        heartbeat.ensure_running = lambda *a, **k: False
+        from core import commands as C
+        from core import config as fconfig
+        from core.state import FactoryState
+        cfg = fconfig.load_config()
+        cfg["git"]["enabled"] = False
+        cfg["fallback_models"] = ["prov/fallback-model"]
+        cfg["supervisor"].update({"provider_retry_attempts": 2, "stall_iterations": 3})
+        self.state = FactoryState(fconfig.db_path())
+        self.ctx = C.Ctx(self.state, cfg)
+        self.pid = C.build(self.ctx, "A tiny notes web page.", None, heartbeat=False)["project_id"]
+
+    def tearDown(self):
+        from observability import usage as usage_mod, heartbeat
+        usage_mod.read_opencode_stats = self._orig
+        heartbeat.ensure_running = self._orig_hb
+        self.state.close()
+        os.environ.clear()
+        os.environ.update(self.env)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _sup(self, runner, **kw):
+        from runner.supervisor import Supervisor
+        return Supervisor(self.ctx, self.pid, "prov/main-model", runner=runner, sleep=lambda s: None, **kw)
+
+    def test_provider_errors_retry_then_fallback_model(self):
+        calls = []
+
+        def runner(agent, model, message, log, title, timeout, cwd):
+            calls.append(model)
+            if model == "prov/main-model":
+                return {"provider_error": True, "errors": ["429 Too Many Requests"], "usage": {}}
+            # fallback model "names" the project, which advances intake
+            from core import commands as C
+            C.name_project(self.ctx, self.pid, "tiny-notes-page", "A tiny page to keep short notes.")
+            return {"provider_error": False, "usage": {model: {"input_tokens": 10, "output_tokens": 5,
+                                                               "cache_read_tokens": 0, "llm_calls": 1,
+                                                               "cost_usd": 0}}}
+
+        res = self._sup(runner, max_iterations=3).run()
+        self.assertEqual(calls[:2], ["prov/main-model", "prov/main-model"])
+        self.assertIn("prov/fallback-model", calls)
+        self.assertEqual(self.state.get_project(self.pid)["slug"], "tiny-notes-page")
+        events = [e["type"] for e in self.state.list_events(self.pid, 200)]
+        self.assertIn("model_fallback", events)
+        self.assertIn("usage_stream", self.state.get_project(self.pid))
+        self.assertIn("prov/fallback-model", self.state.get_project(self.pid)["usage_stream"])
+        self.assertIn(res["status"], ("BLOCKED",))  # iteration budget hit (analysis never written)
+
+    def test_stall_is_detected_and_blocks(self):
+        def lazy_runner(agent, model, message, log, title, timeout, cwd):
+            return {"provider_error": False, "usage": {}, "text_tail": "I will do it later."}
+
+        res = self._sup(lazy_runner, max_iterations=20).run()
+        self.assertEqual(res["status"], "BLOCKED")
+        self.assertIn("no progress", res["summary"])
+        p = self.state.get_project(self.pid)
+        self.assertEqual(p["run_status"], "blocked")
+        self.assertNotEqual(p["status"], "delivered")
+
+    def test_intake_name_fallback_without_model_cooperation(self):
+        # The model never names the project: after 3 attempts the factory uses a keyword slug.
+        def lazy_runner(agent, model, message, log, title, timeout, cwd):
+            return {"provider_error": False, "usage": {}}
+
+        sup = self._sup(lazy_runner, max_iterations=5)
+        sup.stall_limit = 10
+        sup.run()
+        from vcs.naming import validate_name
+        slug = self.state.get_project(self.pid)["slug"]
+        self.assertTrue(slug)
+        self.assertEqual(validate_name(slug), [], slug)
+
+
+if __name__ == "__main__":
+    unittest.main()
