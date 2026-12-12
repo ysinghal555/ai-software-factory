@@ -86,8 +86,8 @@ def start(ws: str, app_cfg: Dict[str, Any], timeout: float = 90.0) -> Dict[str, 
     base_url = f"http://127.0.0.1:{port}"
     health = base_url + "/" + str(app_cfg.get("health", "/")).lstrip("/")
     os.makedirs(os.path.join(ws, ".factory"), exist_ok=True)
-    os.makedirs(os.path.join(ws, "logs"), exist_ok=True)
-    log_path = os.path.join(ws, "logs", "app.log")
+    os.makedirs(os.path.join(ws, ".factory", "logs"), exist_ok=True)
+    log_path = os.path.join(ws, ".factory", "logs", "app.log")
     log = open(log_path, "a", encoding="utf-8")
     log.write(f"\n=== start {time.strftime('%Y-%m-%d %H:%M:%S')} :: {cmd}\n")
     log.flush()

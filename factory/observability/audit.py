@@ -220,7 +220,7 @@ class AuditLog:
         if not self.workspace_for:
             return None
         ws = self.workspace_for(project_id)
-        return os.path.join(ws, "logs", "audit.jsonl") if ws else None
+        return os.path.join(ws, ".factory", "logs", "audit.jsonl") if ws else None
 
     def log(self, actor: str, action: str, project_id: Optional[str] = None, **kw) -> None:
         append(self.global_path, actor, action, project_id=project_id, **kw)

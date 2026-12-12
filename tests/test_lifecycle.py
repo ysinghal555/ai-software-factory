@@ -450,7 +450,7 @@ class LifecycleEndToEnd(unittest.TestCase):
             self.assertLessEqual(len(json.dumps(m)), 32 * 1024)
 
         # Audit trail: complete and untampered; no secrets.
-        ok, n, problem = audit.verify(os.path.join(ws, "logs", "audit.jsonl"))
+        ok, n, problem = audit.verify(os.path.join(ws, ".factory", "logs", "audit.jsonl"))
         self.assertTrue(ok, problem)
         self.assertGreater(n, 30)
         outbox = open(os.path.join(fconfig.state_dir(), "floor_outbox.jsonl"), encoding="utf-8").read()

@@ -411,7 +411,7 @@ def cmd_audit(args, ctx: C.Ctx) -> int:
     pid = _pid(args, ctx.state)
     p = ctx.state.get_project(pid)
     findings = []
-    path = os.path.join(p["workspace_path"], "logs", "audit.jsonl")
+    path = os.path.join(p["workspace_path"], ".factory", "logs", "audit.jsonl")
     ok, n, problem = audit.verify(path) if os.path.isfile(path) else (False, 0, "no project audit log")
     if not ok:
         findings.append(f"audit chain: {problem}")
@@ -446,7 +446,7 @@ def cmd_audit_log(args, ctx: C.Ctx) -> int:
     from observability import audit
     if args.project or (args.verify and ctx.state.list_projects() and not args.global_log):
         pid = _pid(args, ctx.state)
-        path = os.path.join(ctx.state.get_project(pid)["workspace_path"], "logs", "audit.jsonl")
+        path = os.path.join(ctx.state.get_project(pid)["workspace_path"], ".factory", "logs", "audit.jsonl")
     else:
         path = os.path.join(fconfig.state_dir(), "audit.jsonl")
     ok, n, problem = audit.verify(path)

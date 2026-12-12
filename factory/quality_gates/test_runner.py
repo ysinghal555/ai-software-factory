@@ -33,7 +33,7 @@ TAIL = 6000
 
 
 def _log_dir(ws: str) -> str:
-    d = os.path.join(ws, "logs", "tests")
+    d = os.path.join(ws, ".factory", "logs", "tests")
     os.makedirs(d, exist_ok=True)
     return d
 

@@ -220,7 +220,7 @@ class Supervisor:
         """Run an agent session with provider retry/backoff and model fallback."""
         attempt = 0
         while True:
-            log = os.path.join(self.ws, "logs", "opencode", f"iter-{it:03d}-{agent}-{attempt}.jsonl")
+            log = os.path.join(self.ws, ".factory", "logs", "opencode", f"iter-{it:03d}-{agent}-{attempt}.jsonl")
             self.st.set_activity(self.pid, f"{label} ({agent}, {self.model.split('/')[-1]})"[:200])
             res = self.runner(agent, self.model, message, log, f"{self.pid} {label}"[:80],
                               self.iter_timeout, self.root)
