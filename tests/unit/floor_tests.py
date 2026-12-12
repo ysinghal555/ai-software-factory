@@ -68,6 +68,44 @@ class FloorBase(unittest.TestCase):
         self.server.shutdown()
 
 
+class SingleBoardConfigTests(unittest.TestCase):
+    def test_floor_names_fill_report_settings(self) -> None:
+        d = tempfile.mkdtemp()
+        env = os.path.join(d, ".env")
+        with open(env, "w") as fh:
+            fh.write("FACTORY_FLOOR_URL=https://board.example/v1/events\nFACTORY_FLOOR_TOKEN=ft_x\n")
+        old = {k: os.environ.pop(k, None) for k in
+               ("FACTORY_REPORT_URL", "FACTORY_REPORT_TOKEN", "FACTORY_FLOOR_URL", "FACTORY_FLOOR_TOKEN")}
+        try:
+            cfg = config.load(env)
+            self.assertEqual(cfg.get("FACTORY_REPORT_URL"), "https://board.example/v1/events")
+            self.assertEqual(cfg.get("FACTORY_REPORT_TOKEN"), "ft_x")
+        finally:
+            for k, v in old.items():
+                if v is not None:
+                    os.environ[k] = v
+
+    def test_skips_when_build_reporter_live(self) -> None:
+        import time
+        from floor import monitor
+        d = tempfile.mkdtemp()
+        saved = config.STATE_DIR
+        config.STATE_DIR = d
+        try:
+            path = os.path.join(d, "heartbeat-proj_1.json")
+            def write(sent, age):
+                with open(path, "w") as fh:
+                    json.dump({"tick": time.time() - age, "last": {"heartbeat": {"sent": sent}}}, fh)
+            write(True, 5)
+            self.assertTrue(monitor.main_reporter_active())
+            write(False, 5)
+            self.assertFalse(monitor.main_reporter_active())
+            write(True, 600)
+            self.assertFalse(monitor.main_reporter_active())
+        finally:
+            config.STATE_DIR = saved
+
+
 class BoardTests(FloorBase):
     def test_pipeline_heartbeat_done_follow_guide(self) -> None:
         board.pipeline(self.cfg)

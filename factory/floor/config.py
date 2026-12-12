@@ -104,7 +104,13 @@ def load(env_file: str | None = None) -> Config:
     """.env values, overridden by real environment variables."""
     values = dict(DEFAULTS)
     values.update(_read_dotenv(env_file or os.path.join(FACTORY_ROOT, ".env")))
+    dotenv = _read_dotenv(env_file or os.path.join(FACTORY_ROOT, ".env"))
     for key in DEFAULTS:
         if os.environ.get(key):
             values[key] = os.environ[key]
+    # One board config: fall back to the main reporter's FACTORY_FLOOR_* names
+    for ours, theirs in (("FACTORY_REPORT_URL", "FACTORY_FLOOR_URL"),
+                         ("FACTORY_REPORT_TOKEN", "FACTORY_FLOOR_TOKEN")):
+        if not values.get(ours):
+            values[ours] = os.environ.get(theirs) or dotenv.get(theirs, "")
     return Config(values)
