@@ -249,6 +249,23 @@ class SupervisorTests(unittest.TestCase):
         res = sup.run()
         self.assertEqual(res["status"], "WAITING_HUMAN")
 
+    def test_review_and_engineer_are_scoped_to_their_task(self):
+        import json
+        from quality_gates.artifacts import fingerprint
+        ws = self.state.get_project(self.pid)["workspace_path"]
+        mk = lambda tid, agent, desc: {"task_id": tid, "project_id": self.pid, "description": desc,
+                                       "agent": agent, "execution_mode": "REAL", "file_ownership": ["app/x.py"],
+                                       "acceptance_criteria": ["works"]}
+        self.state.create_task(mk("DB", "backend-engineer", "Database setup"))
+        self.state.create_task(mk("UI", "frontend-engineer", "Frontend page with the +1 button wired"))
+        self.state.mark_implemented("DB", json.dumps({"fingerprint": fingerprint(ws), "passed": 1}))
+        rv = self.ctx.lc._review_action(self.pid, self.state.get_task("DB"))["instruction"]
+        self.assertIn("must never be a reason to REJECT", rv)
+        self.assertIn("UI (frontend-engineer): Frontend page with the +1 button wired", rv)
+        self.assertNotIn("- DB (", rv)
+        eng = self.ctx.lc._engineer_action(self.pid, self.state.get_task("DB"))["instruction"]
+        self.assertIn("Do not build work planned for these other tasks", eng)
+
 
 if __name__ == "__main__":
     unittest.main()

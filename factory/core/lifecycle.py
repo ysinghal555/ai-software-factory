@@ -864,6 +864,8 @@ class Lifecycle:
                     f"Acceptance criteria:\n- " + "\n- ".join(t["acceptance_criteria"]) + "\n"
                     f"Architecture: {ws}/architecture.md; run config: {ws}/factory.json. "
                     f"Already completed tasks: {', '.join(done) or 'none'}.\n"
+                    f"Do not build work planned for these other tasks (they come later):\n"
+                    f"{self._later_tasks(pid, t)}\n"
                     f"TEST FIRST (skill .opencode/skills/test-first): write one test per acceptance "
                     f"criterion, then the smallest code that passes it. "
                     + (f"Put tests next to the repo's existing tests, in its own test style and runner. "
@@ -877,6 +879,14 @@ class Lifecycle:
                     f"If it reports failures, fix them and submit again." + extra),
                 "then": [f"{CLI} task submit --project {pid} --task {t['task_id']}"]}
 
+    def _later_tasks(self, pid: str, t: Dict[str, Any]) -> str:
+        """Work planned for OTHER tasks - never a reason to reject or to build it now. (Found live:
+        a reviewer rejected a DB task because the page's button was not wired yet - that is a
+        later frontend task; three such rejections would fail the task and block the run.)"""
+        other = [x for x in self.state.list_tasks(pid)
+                 if x["task_id"] != t["task_id"] and x["status"] not in ("complete", "deferred")]
+        return "\n".join(f"- {x['task_id']} ({x['agent']}): {x['description'][:110]}" for x in other) or "- none"
+
     def _review_action(self, pid: str, t: Dict[str, Any]) -> Dict[str, Any]:
         ws = self.ws(pid)
         return {"type": "delegate", "agent": "code-reviewer", "task_id": t["task_id"],
@@ -885,8 +895,13 @@ class Lifecycle:
                     f"Review task {t['task_id']} in {ws}. See the change with `git -C \"{ws}\" status` and "
                     f"`git -C \"{ws}\" diff` plus untracked files. Task: {t['description']}\n"
                     f"Acceptance criteria:\n- " + "\n- ".join(t["acceptance_criteria"]) + "\n"
+                    f"Files this task owns: {', '.join(t['file_ownership'])}\n"
+                    f"SCOPE: judge ONLY this task's acceptance criteria and the code it changed. These are "
+                    f"planned as separate later tasks - their absence is NOT a defect of this task and "
+                    f"must never be a reason to REJECT:\n{self._later_tasks(pid, t)}\n"
                     f"Check correctness vs the criteria, tests that really prove them, error handling, "
-                    f"security, unwired UI controls, hard-coded hosts/ports. Do NOT modify files (the "
+                    f"security, unwired UI controls in the files this task changed, hard-coded "
+                    f"hosts/ports. Do NOT modify files (the "
                     f"factory detects changes and invalidates the review). Record your decision yourself:\n"
                     f"{CLI} review record --project {pid} --task {t['task_id']} --decision ACCEPT|REJECT "
                     f"--notes \"<specific reasons, file:line>\"\n"
