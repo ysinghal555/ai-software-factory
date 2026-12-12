@@ -146,11 +146,33 @@ class FactoryState:
                 decision        TEXT,
                 FOREIGN KEY (project_id) REFERENCES projects(project_id)
             );
+
+            CREATE TABLE IF NOT EXISTS reviews (
+                review_id   TEXT PRIMARY KEY,
+                project_id  TEXT NOT NULL,
+                task_id     TEXT,              -- NULL = whole-project review
+                decision    TEXT NOT NULL,     -- ACCEPT / REJECT / REWORK
+                notes       TEXT,
+                reviewer    TEXT,
+                created_at  TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS git_commits (
+                sha         TEXT NOT NULL,
+                project_id  TEXT NOT NULL,
+                task_id     TEXT,
+                message     TEXT NOT NULL,
+                files       TEXT DEFAULT '[]',
+                pushed      INTEGER NOT NULL DEFAULT 0,
+                created_at  TEXT NOT NULL,
+                PRIMARY KEY (project_id, sha)
+            );
             """
         )
         self.conn.commit()
         # Migration: add execution_mode column to existing tasks tables.
         self._migrate_tasks_execution_mode()
+        self._migrate_columns()
 
     def _column_exists(self, table: str, column: str) -> bool:
         # Table name is an internal controlled identifier, not user input.
@@ -163,6 +185,47 @@ class FactoryState:
                 "ALTER TABLE tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT 'simulated'"
             )
             self.conn.commit()
+
+    _EXTRA_COLUMNS = {
+        "projects": {
+            "slug": "TEXT",
+            "description": "TEXT",
+            "repo_url": "TEXT",
+            "current_activity": "TEXT",
+            "last_activity_at": "TEXT",
+            "run_status": "TEXT DEFAULT 'working'",
+            "floor_pipeline_sent": "INTEGER DEFAULT 0",
+            "floor_done_sent": "INTEGER DEFAULT 0",
+            "usage_baseline": "TEXT",
+            "usage_stream": "TEXT",
+            "usage_last": "TEXT",
+            "model": "TEXT",
+            "is_ui": "INTEGER",
+            "name_attempts": "INTEGER DEFAULT 0",
+            "validation_attempts": "INTEGER DEFAULT 0",
+        },
+        "tasks": {
+            "review_cycles": "INTEGER DEFAULT 0",
+            "commit_sha": "TEXT",
+        },
+        "test_results": {
+            "kind": "TEXT",
+            "command": "TEXT",
+            "exit_code": "INTEGER",
+            "log_path": "TEXT",
+        },
+        "defects": {
+            "fix_attempts": "INTEGER DEFAULT 0",
+            "source": "TEXT",
+        },
+    }
+
+    def _migrate_columns(self) -> None:
+        for table, cols in self._EXTRA_COLUMNS.items():
+            for col, ddl in cols.items():
+                if not self._column_exists(table, col):
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+        self.conn.commit()
 
     # ---- projects ----
 
@@ -215,8 +278,19 @@ class FactoryState:
         project_id: str,
         status: Optional[str] = None,
         current_phase: Optional[str] = None,
+        _allow_delivery: bool = False,
         **kwargs: Any,
     ) -> None:
+        """Update project fields.
+
+        `status='delivered'` is refused unless `_allow_delivery=True`. Only the
+        delivery gate (`cli.py deliver`, after `delivery_readiness()` passes)
+        sets that flag, so no other code path can mark a project delivered.
+        """
+        if status == "delivered" and not _allow_delivery:
+            raise PermissionError(
+                "status='delivered' can only be set by the delivery gate "
+                "(python factory/core/cli.py deliver)")
         fields = []
         params: List[Any] = []
         if status is not None:
@@ -600,12 +674,28 @@ class FactoryState:
 
     def record_test_result(self, result_id: str, project_id: str, task_id: Optional[str],
                            suite: str, passed: int, failed: int,
-                           output: Optional[str] = None) -> None:
+                           output: Optional[str] = None, kind: Optional[str] = None,
+                           command: Optional[str] = None, exit_code: Optional[int] = None,
+                           log_path: Optional[str] = None) -> None:
         self.conn.execute(
-            "INSERT INTO test_results (result_id, project_id, task_id, suite, passed, failed, output, ran_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (result_id, project_id, task_id, suite, passed, failed, output, _now_iso()),
+            "INSERT INTO test_results (result_id, project_id, task_id, suite, passed, failed, output, ran_at,"
+            " kind, command, exit_code, log_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (result_id, project_id, task_id, suite, passed, failed, output, _now_iso(),
+             kind or suite, command, exit_code, log_path),
         )
         self.conn.commit()
+
+    def latest_test_result(self, project_id: str, kind: str,
+                           task_id: Optional[str] = None) -> Optional[dict]:
+        if task_id:
+            row = self.conn.execute(
+                "SELECT * FROM test_results WHERE project_id = ? AND kind = ? AND task_id = ?"
+                " ORDER BY ran_at DESC, rowid DESC LIMIT 1", (project_id, kind, task_id)).fetchone()
+        else:
+            row = self.conn.execute(
+                "SELECT * FROM test_results WHERE project_id = ? AND kind = ?"
+                " ORDER BY ran_at DESC, rowid DESC LIMIT 1", (project_id, kind)).fetchone()
+        return dict(row) if row else None
 
     # ---- defects ----
 
@@ -636,6 +726,85 @@ class FactoryState:
             (intervention_id, project_id, _now_iso(), reason, blocking_task,
              question, response, decision),
         )
+        self.conn.commit()
+
+    def count_interventions(self, project_id: str) -> int:
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM interventions WHERE project_id = ?", (project_id,)
+        ).fetchone()[0]
+
+    # ---- task lifecycle (pending -> in_progress -> implemented -> complete) ----
+
+    def start_task(self, task_id: str) -> None:
+        self.conn.execute(
+            "UPDATE tasks SET status = 'in_progress', started_at = COALESCE(started_at, ?) WHERE task_id = ?",
+            (_now_iso(), task_id))
+        self.conn.commit()
+
+    def mark_implemented(self, task_id: str, evidence: str) -> None:
+        self.conn.execute(
+            "UPDATE tasks SET status = 'implemented', evidence = ? WHERE task_id = ?",
+            (evidence, task_id))
+        self.conn.commit()
+
+    def set_task_field(self, task_id: str, **kwargs: Any) -> None:
+        fields = ", ".join(f"{k} = ?" for k in kwargs)
+        self.conn.execute(f"UPDATE tasks SET {fields} WHERE task_id = ?",
+                          [*kwargs.values(), task_id])
+        self.conn.commit()
+
+    # ---- reviews ----
+
+    def record_review(self, review_id: str, project_id: str, task_id: Optional[str],
+                      decision: str, notes: Optional[str], reviewer: Optional[str]) -> None:
+        self.conn.execute(
+            "INSERT INTO reviews (review_id, project_id, task_id, decision, notes, reviewer, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (review_id, project_id, task_id, decision, notes, reviewer, _now_iso()))
+        self.conn.commit()
+
+    def latest_review(self, project_id: str, task_id: Optional[str]) -> Optional[dict]:
+        if task_id is None:
+            row = self.conn.execute(
+                "SELECT * FROM reviews WHERE project_id = ? AND task_id IS NULL"
+                " ORDER BY created_at DESC, rowid DESC LIMIT 1", (project_id,)).fetchone()
+        else:
+            row = self.conn.execute(
+                "SELECT * FROM reviews WHERE project_id = ? AND task_id = ?"
+                " ORDER BY created_at DESC, rowid DESC LIMIT 1", (project_id, task_id)).fetchone()
+        return dict(row) if row else None
+
+    # ---- git commits ----
+
+    def record_commit(self, project_id: str, sha: str, message: str, files: List[str],
+                      task_id: Optional[str] = None, pushed: bool = False) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO git_commits (sha, project_id, task_id, message, files, pushed, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (sha, project_id, task_id, message, json.dumps(files), 1 if pushed else 0, _now_iso()))
+        self.conn.commit()
+
+    def mark_commits_pushed(self, project_id: str) -> None:
+        self.conn.execute("UPDATE git_commits SET pushed = 1 WHERE project_id = ?", (project_id,))
+        self.conn.commit()
+
+    def list_commits(self, project_id: str) -> List[dict]:
+        rows = self.conn.execute(
+            "SELECT * FROM git_commits WHERE project_id = ? ORDER BY created_at", (project_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    # ---- activity (drives the heartbeat 'now' line) ----
+
+    def set_activity(self, project_id: str, text: str, run_status: Optional[str] = None) -> None:
+        now = _now_iso()
+        if run_status:
+            self.conn.execute(
+                "UPDATE projects SET current_activity = ?, last_activity_at = ?, run_status = ? WHERE project_id = ?",
+                (text[:200], now, run_status, project_id))
+        else:
+            self.conn.execute(
+                "UPDATE projects SET current_activity = ?, last_activity_at = ? WHERE project_id = ?",
+                (text[:200], now, project_id))
         self.conn.commit()
 
     def close(self) -> None:

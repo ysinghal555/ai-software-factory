@@ -5,6 +5,8 @@ factory/state/*.db
 factory/state/*.db-wal
 factory/state/*.db-shm
 factory/state/events.jsonl
+factory/state/*
+!factory/state/.gitkeep
 
 # Workspaces (isolated per-project; local only)
 workspaces/**
@@ -39,3 +41,7 @@ Thumbs.db
 *.db
 .env
 .env.*
+
+# Local Langfuse secrets
+infra/langfuse/.env
+infra/langfuse/*.env

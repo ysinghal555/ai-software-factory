@@ -1,0 +1,53 @@
+{
+  "_comment": "Non-secret factory configuration. Secrets (API keys, FACTORY_FLOOR_TOKEN) come from environment variables only.",
+  "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "fallback_models": [
+    "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia/z-ai/glm-5.3-flash"
+  ],
+  "supervisor": {
+    "max_iterations": 120,
+    "max_wall_clock_minutes": 300,
+    "iteration_timeout_minutes": 45,
+    "stall_iterations": 4,
+    "provider_retry_attempts": 4,
+    "provider_retry_base_seconds": 15
+  },
+  "limits": {
+    "max_task_attempts": 3,
+    "max_review_cycles": 3,
+    "max_defect_fix_attempts": 3,
+    "max_validation_attempts": 3
+  },
+  "reporting": {
+    "enabled": true,
+    "url_env": "FACTORY_FLOOR_URL",
+    "token_env": "FACTORY_FLOOR_TOKEN",
+    "interval_seconds": 60,
+    "timeout_seconds": 5,
+    "max_messages_per_minute": 25,
+    "inactivity_blocked_minutes": 20
+  },
+  "links": {
+    "repo": null,
+    "deploy": null
+  },
+  "git": {
+    "enabled": true,
+    "owner": "ysinghal555",
+    "private": true,
+    "auto_commit": true,
+    "auto_push": true,
+    "author_name": "ysinghal555",
+    "author_email": "ysinghal555@gmail.com",
+    "default_branch": "main"
+  },
+  "tracing": {
+    "enabled": true,
+    "provider": "langfuse",
+    "host_env": "LANGFUSE_HOST",
+    "public_key_env": "LANGFUSE_PUBLIC_KEY",
+    "secret_key_env": "LANGFUSE_SECRET_KEY",
+    "timeout_seconds": 5
+  }
+}
