@@ -19,9 +19,9 @@ LOG_DIR = FACTORY_ROOT / "console" / "logs"
 WEB_DIST = FACTORY_ROOT / "console" / "web" / "dist"
 CLI = FACTORY_ROOT / "factory" / "core" / "cli.py"
 # OpenCode provider/model ids (see opencode.jsonc) and the env var each provider reads its key from
-MODELS = [
-    "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+MODELS = [  # first entry = default: the factory's configured model (factory/config.json)
     "buildathon/qwen3-coder-next",
+    "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
     "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
     "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
     "nvidia/z-ai/glm-5.3-flash",

@@ -4,7 +4,8 @@ $ErrorActionPreference = "Stop"
 $web = Join-Path $PSScriptRoot "web"
 
 # Saved user key is the server default; the page can override it per build
-foreach ($n in 'NVIDIA_API_KEY', 'BUILDATHON_LLM_API_KEY') {
+# Model keys and progress-board settings (runs started from the page report to the board)
+foreach ($n in 'NVIDIA_API_KEY', 'BUILDATHON_LLM_API_KEY', 'FACTORY_FLOOR_URL', 'FACTORY_FLOOR_TOKEN', 'SUNSET_REGISTRY') {
     if (-not (Get-Item "env:$n" -ErrorAction SilentlyContinue)) { $v = [Environment]::GetEnvironmentVariable($n, 'User'); if ($v) { Set-Item "env:$n" $v } }
 }
 
