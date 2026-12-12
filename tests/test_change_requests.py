@@ -54,6 +54,7 @@ class ChangeRequestTests(unittest.TestCase):
         with open(os.path.join(self.ws, "CHANGES.md"), encoding="utf-8") as fh:
             self.assertIn("dark mode", fh.read())
         self.assertEqual(self.state.count_interventions(self.pid), 1)
+        self.assertNotEqual(self.ctx.lc.next(self.pid, auto_run=False)["status"], "WAITING_HUMAN")
         note = self.ctx.lc._changes_note(self.pid, "x")
         self.assertIn(cid, note)
         self.assertIn("CHANGES.md", note)
