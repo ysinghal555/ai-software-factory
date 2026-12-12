@@ -23,8 +23,9 @@ _PACKAGE_DIR = os.path.dirname(_CORE_DIR)          # .../factory
 _DEFAULT_ROOT = os.path.dirname(_PACKAGE_DIR)       # .../ai-software-factory
 
 DEFAULTS: Dict[str, Any] = {
-    "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
-    "fallback_models": ["buildathon/qwen3-coder-next"],
+    "model": "nvidia/mistralai/mistral-large-4-1t-a52b",
+    "fallback_models": ["nvidia/minimaxai/minimax-m3.1-flash", "openrouter/deepseek/deepseek-v4.1-flash-1017",
+                        "buildathon/qwen3-coder-next"],
     "supervisor": {
         "max_iterations": 120,
         "max_wall_clock_minutes": 300,

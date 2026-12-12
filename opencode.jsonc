@@ -21,7 +21,10 @@
         "nvidia/nemotron-3.5-super-vl-120b-a12b": { "name": "Nemotron 3.5 Super VL 120B A12B" },
         "nvidia/nemotron-3.5-lightning-30b-a3b": { "name": "Nemotron 3.5 Lightning 30B" },
         "nvidia/nemotron-3-ultra-550b-a55b": { "name": "Nemotron 3 Ultra 550B" },
-        "z-ai/glm-5.3-flash": { "name": "GLM 5.3 Flash" }
+        "z-ai/glm-5.3-flash": { "name": "GLM 5.3 Flash" },
+        "mistralai/mistral-large-4-1t-a52b": { "name": "Mistral Large 4", "limit": { "context": 262144, "output": 32768 } },
+        "minimaxai/minimax-m3.1-flash": { "name": "MiniMax M3.1 Flash", "limit": { "context": 262144, "output": 32768 } },
+        "moonshotai/kimi-k3.1-pro": { "name": "Kimi K3.1 Pro", "limit": { "context": 262144, "output": 32768 } }
       }
     },
     // Buildathon shared endpoint (OpenAI-compatible). Needs BUILDATHON_LLM_API_KEY.

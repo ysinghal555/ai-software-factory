@@ -1,7 +1,7 @@
 {
   "_comment": "Non-secret factory configuration. Secrets (API keys, FACTORY_FLOOR_TOKEN) come from environment variables only.",
-  "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
-  "fallback_models": ["buildathon/qwen3-coder-next"],
+  "model": "nvidia/mistralai/mistral-large-4-1t-a52b",
+  "fallback_models": ["nvidia/minimaxai/minimax-m3.1-flash", "openrouter/deepseek/deepseek-v4.1-flash-1017", "buildathon/qwen3-coder-next"],
   "supervisor": {
     "max_iterations": 120,
     "max_wall_clock_minutes": 300,
