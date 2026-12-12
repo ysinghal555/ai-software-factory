@@ -47,6 +47,19 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         pass
 
 
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True)
+        return str(pid) in r.stdout
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 def run_opencode(agent: str, model: str, message: str, log_path: str, title: str,
                  timeout_s: int, cwd: str) -> Dict[str, Any]:
     """Run one headless OpenCode session. Never raises."""
@@ -286,6 +299,13 @@ class Supervisor:
 
     def run(self) -> Dict[str, Any]:
         from observability import heartbeat as hb
+        from observability.floor_reporter import read_lease
+        other = read_lease(fconfig.state_dir(), self.pid)
+        if other and other.get("pid") != os.getpid() and _pid_alive(int(other.get("pid") or 0)):
+            # Never let two supervisors drive the same project (duplicate agents, racing commits).
+            self.log("run.refused", args={"reason": "another supervisor is running", "pid": other.get("pid")})
+            return {"status": "REFUSED", "project_id": self.pid,
+                    "summary": f"another supervisor (pid {other.get('pid')}) is already running this project"}
         hb.ensure_running(self.pid)
         write_lease(fconfig.state_dir(), self.pid, True)
         lease_thread = threading.Thread(target=self._lease_loop, daemon=True)

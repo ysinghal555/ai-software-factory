@@ -97,6 +97,22 @@ class SupervisorTests(unittest.TestCase):
         self.assertTrue(slug)
         self.assertEqual(validate_name(slug), [], slug)
 
+    def test_second_supervisor_is_refused(self):
+        from core import config as fconfig
+        from observability.floor_reporter import write_lease, clear_lease
+        import subprocess, sys as _s
+        holder = subprocess.Popen([_s.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            import json, time as _t
+            from observability.floor_reporter import lease_path
+            with open(lease_path(fconfig.state_dir(), self.pid), "w") as f:
+                json.dump({"pid": holder.pid, "ts": _t.time(), "iterating": True}, f)
+            res = self._sup(lambda *a, **k: self.fail("must not run an agent"), max_iterations=3).run()
+            self.assertEqual(res["status"], "REFUSED")
+        finally:
+            holder.kill()
+            clear_lease(fconfig.state_dir(), self.pid)
+
 
 if __name__ == "__main__":
     unittest.main()
