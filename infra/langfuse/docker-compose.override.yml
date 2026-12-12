@@ -1,0 +1,11 @@
+# Local overrides (auto-loaded by `docker compose`).
+# Datastores are reached by Langfuse over the internal compose network, so they need no
+# host ports. Dropping them avoids clashes with other local DBs and with Windows
+# Hyper-V reserved port ranges (5432 is reserved on this machine), and keeps them private.
+services:
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  clickhouse:
+    ports: !reset []

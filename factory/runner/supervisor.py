@@ -159,6 +159,7 @@ class Supervisor:
         self.root = fconfig.factory_root()
         self.ws = self.st.get_project(project_id)["workspace_path"]
         self._stop = threading.Event()
+        self._intake_tries = 0
 
     # ------------------------------------------------------------ infra
 
@@ -205,6 +206,25 @@ class Supervisor:
         self.st.conn.execute("UPDATE projects SET usage_stream=? WHERE project_id=?", (json.dumps(acc), self.pid))
         self.st.conn.commit()
 
+    def _trace(self, agent: str, label: str, res: Dict[str, Any]) -> None:
+        """Optional Langfuse generation per agent session (no-op without LANGFUSE_* env)."""
+        try:
+            from observability.tracing import get_tracer
+            tr = get_tracer()
+            end = time.time()
+            for model, u in (res.get("usage") or {}).items():
+                tr.generation(self.pid, f"{agent}: {label}"[:120], model,
+                              input_tokens=int(u.get("input_tokens", 0)),
+                              output_tokens=int(u.get("output_tokens", 0)),
+                              cache_read_tokens=int(u.get("cache_read_tokens", 0)),
+                              cost_usd=u.get("cost_usd") or None,
+                              start_time=end - float(res.get("seconds") or 0), end_time=end,
+                              output=(res.get("text_tail") or "")[-1000:],
+                              metadata={"agent": agent, "session": res.get("session"),
+                                        "tool_calls": res.get("tool_calls"), "exit_code": res.get("exit_code")})
+        except Exception:  # noqa: BLE001 - tracing must never affect a run
+            pass
+
     def _run_cli(self, command: str) -> Tuple[int, str]:
         argv = shlex.split(command, posix=True)
         if argv[:2] == ["python", "factory/core/cli.py"]:
@@ -225,6 +245,7 @@ class Supervisor:
             res = self.runner(agent, self.model, message, log, f"{self.pid} {label}"[:80],
                               self.iter_timeout, self.root)
             self._add_usage(res.get("usage") or {})
+            self._trace(agent, label, res)
             self.log("agent.session", args={"agent": agent, "model": self.model, "label": label,
                                             "attempt": attempt},
                      result={k: res.get(k) for k in ("exit_code", "session", "tool_calls", "seconds",
@@ -258,7 +279,8 @@ class Supervisor:
             f"YOUR TASK:\n{action['instruction']}\n\n"
             + (("When you are done, run these commands yourself and fix anything they report until they "
                 "succeed:\n" + "\n".join(then) + "\n") if then else "")
-            + "Finish with a short summary of what you did.")
+            + "Do ONLY this task. Do not run `cli.py next`, do not start other phases or tasks; the factory "
+              "decides what happens next. Finish with a short summary of what you did.")
 
     # ------------------------------------------------------------ main loop
 
@@ -291,7 +313,16 @@ class Supervisor:
                 if typ == "run":
                     for c in action.get("commands") or []:
                         self._run_cli(c)
+                elif typ == "delegate" and nx["phase"] == "intake" and self._intake_tries >= 3:
+                    # Deterministic fallback: keyword slug from the problem statement.
+                    from vcs.naming import fallback_slug
+                    from core import commands as C
+                    p = self.st.get_project(self.pid)
+                    C.name_project(self.ctx, self.pid, fallback_slug(p["problem_statement"]),
+                                   p["problem_statement"][:280])
                 elif typ == "delegate":
+                    if nx["phase"] == "intake":
+                        self._intake_tries += 1
                     res = self._agent(action["agent"], self._delegate_message(action), it,
                                       action.get("summary") or action["agent"])
                     if res.get("provider_error"):

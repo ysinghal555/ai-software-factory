@@ -83,6 +83,12 @@ class Lifecycle:
     def log(self, pid: Optional[str], action: str, **kw) -> None:
         if self.audit:
             self.audit.log("lifecycle", action, project_id=pid, **kw)
+        if pid and action.startswith(("phase.", "blocked", "deliver", "git.commit", "defect.", "tasks.")):
+            try:  # optional Langfuse event; never affects the run
+                from observability.tracing import get_tracer
+                get_tracer().event(pid, action, {k: json.dumps(v, default=str)[:500] for k, v in kw.items()})
+            except Exception:  # noqa: BLE001
+                pass
 
     def activity(self, pid: str, text: str, run_status: Optional[str] = None) -> None:
         self.state.set_activity(pid, text, run_status)
@@ -500,7 +506,7 @@ class Lifecycle:
 
         if phase == "intake":
             p = self.project(pid)
-            return {"type": "self", "summary": "Naming the project",
+            return {"type": "delegate", "agent": "business-analyst", "summary": "Naming the project",
                     "instruction": (
                         f"Read {P['problem']}. Choose a meaningful repository name for this product: "
                         f"2-4 lowercase words joined by hyphens that say what it does (e.g. "

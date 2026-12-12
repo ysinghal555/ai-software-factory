@@ -12,6 +12,15 @@ All secrets live in env files that are **gitignored** (`infra/langfuse/*.env`):
 
 To regenerate them, delete both files, re-run the generator, then delete the Docker volumes. Headless init only runs on a fresh database.
 
+## Ports
+`docker-compose.override.yml` removes the host ports for Postgres, Redis and ClickHouse.
+They are only reached over the compose network. Port 5432 is in a Windows reserved range on
+this machine, and removing the ports keeps the datastores private. Exposed ports: **3000** (UI/API) and 9090 (MinIO media).
+
+## Reading traces
+- UI: http://localhost:3000 → project `ai-software-factory` → Tracing. The session id is the factory project id.
+- API (v4): `GET /api/public/v2/observations?limit=50&fields=core,basic,usage,model`, using basic auth `pk:sk`.
+
 ## Start / stop
 ```powershell
 cd infra/langfuse
@@ -34,7 +43,9 @@ Get-Content infra/langfuse/factory-client.env | ForEach-Object {
   if ($_ -match '^([^#=]+)=(.*)$') { Set-Item "env:$($matches[1])" $matches[2] } }
 python factory/observability/tracing.py smoke-test   # sends a trace; check the UI
 ```
-`factory/observability/tracing.py` sends traces through the Langfuse public ingestion API:
+`factory/observability/tracing.py` sends **OpenTelemetry OTLP/HTTP JSON** to
+`POST /api/public/otel/v1/traces`. Langfuse v4 runs in `events_only` mode and only accepts
+traces over OTLP: the legacy `/api/public/ingestion` endpoint takes scores only. The client sends:
 
 - one **trace** per project, with an id derived from the project id so that resumes join the same trace;
 - one **span** per phase, task, test run, review or gate;
