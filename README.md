@@ -22,6 +22,30 @@ python factory/core/cli.py run --resume --project <id>  # resume after a crash o
 
 Inside the OpenCode TUI, `/factory-build <problem>` drives the same state machine.
 
+## Web console
+
+A one-page front door (Sunset UI, no login): pick a model, optionally paste a key, type a problem statement, Build.
+It lists projects with phases, tasks, gates, tests, the live log and the final report, and takes change requests.
+
+```powershell
+.\console\start-console.ps1      # then open http://127.0.0.1:8765  (-Rebuild after UI changes)
+```
+
+| What | Where |
+|---|---|
+| Console / API docs | http://127.0.0.1:8765, http://127.0.0.1:8765/docs |
+| Console code | `console/api/main.py` (tests `console/api/test_main.py`), `console/web/src/App.jsx` |
+| Builds started from the console | `console/logs/<build id>.log` |
+| Built projects | `workspaces/<id>/` (agent logs in `.factory/logs/`) |
+
+One-time setup on a machine:
+
+1. Python 3.12, Node 24, OpenCode CLI 2.5+; `pip install fastapi uvicorn httpx pytest` for the console.
+2. Keys as user env vars, then a new terminal: `setx NVIDIA_API_KEY "nvapi-..."` (build.nvidia.com), `setx BUILDATHON_LLM_API_KEY "..."`.
+3. Sunset UI registry token (npm.therixai.com setup page, lasts 30 days) in `%USERPROFILE%\.npmrc`:
+   `//npm.therixai.com/:_authToken=<token>`; the registry line is in `console/web/.npmrc`.
+4. Check: `python factory/core/cli.py init`, `python -m pytest -q tests console/api`.
+
 ## How a run works
 
 ```

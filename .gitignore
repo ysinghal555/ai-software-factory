@@ -45,3 +45,7 @@ Thumbs.db
 # Local Langfuse secrets
 infra/langfuse/.env
 infra/langfuse/*.env
+
+# Factory web console
+console/logs/
+console/web/dist/
