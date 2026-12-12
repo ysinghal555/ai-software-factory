@@ -398,6 +398,30 @@ class SupervisorTests(unittest.TestCase):
             f.write("x\n")
         self.assertEqual(self.ctx.lc.ui_checks(self.pid), ("e2e", "ui_wiring", "ui_crawl"))
 
+    def test_security_scan_on_existing_repo_flags_only_new_code(self):
+        import subprocess as sp
+        from core import commands as C
+        g = lambda cwd, *a: sp.run(["git", *a], cwd=cwd, capture_output=True, text=True, check=True).stdout
+        remote = os.path.join(self.tmp, "r.git"); sp.run(["git", "init", "-q", "--bare", "-b", "main", remote], check=True)
+        repo = os.path.join(self.tmp, "app"); os.makedirs(repo)
+        g(repo, "init", "-q", "-b", "main"); g(repo, "config", "user.email", "d@e.com"); g(repo, "config", "user.name", "d")
+        with open(os.path.join(repo, "Users.tsx"), "w") as f:  # original code: a message, not a secret
+            f.write('if (pw.length < 8) errors.password = "At least 8 characters.";\n')
+        with open(os.path.join(repo, ".gitignore"), "w") as f:
+            f.write(".env\n")
+        with open(os.path.join(repo, ".env"), "w") as f:
+            f.write("API=http://localhost:4000\n")
+        g(repo, "add", "-A"); g(repo, "commit", "-qm", "orig"); g(repo, "remote", "add", "origin", remote); g(repo, "push", "-q", "origin", "main")
+        self.ctx.cfg["git"]["enabled"] = True
+        pid = C.build(self.ctx, "Add a feature to the app.", repo, heartbeat=False, in_place=True)["project_id"]
+        with open(os.path.join(repo, "feature.ts"), "w") as f:  # new code with a real hard-coded key
+            f.write('const api_key = "sk_live_abcdef123456";\nconst password = "At least 8 characters.";\n')
+        res = self.ctx.lc.run_security_scan(pid)
+        hits = {(x["file"].replace("\\", "/"), x["line"]) for x in res["findings"]}
+        self.assertIn(("feature.ts", 1), hits)            # real secret in new code: flagged
+        self.assertNotIn(("feature.ts", 2), hits)         # a sentence is not a credential
+        self.assertFalse(any(f.startswith(("Users.tsx", ".env")) for f, _ in hits), hits)  # original + ignored
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -994,6 +994,47 @@ class Lifecycle:
         self.log(pid, "discovery", result={"files": len(disc["files"]), "standards": len(standards)})
         _ = root
 
+    def _git_ignored(self, ws: str, rels: List[str]) -> set:
+        import subprocess as sp
+        if not os.path.isdir(os.path.join(ws, ".git")) or not rels:
+            return set()
+        r = sp.run(["git", "check-ignore", "--stdin"], cwd=ws, input="\n".join(rels), capture_output=True,
+                   text=True, encoding="utf-8", errors="replace")
+        return {l.strip() for l in r.stdout.splitlines() if l.strip()}
+
+    def _changed_lines(self, pid: str) -> Optional[Dict[str, set]]:
+        """Existing-repo mode: {file: {line numbers}} added or changed since the run began (the
+        commit before 'chore(intake)'), so original code is never flagged. None = scan all."""
+        import re, subprocess as sp
+        if not self.project(pid).get("in_place"):
+            return None
+        ws = self.ws(pid)
+        g = lambda *a: sp.run(["git", *a], cwd=ws, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace").stdout
+        intake = g("log", "--format=%H", "--grep=^chore(intake)", "-n", "1").strip()
+        if not intake:
+            return None
+        base = intake + "^"
+        out: Dict[str, set] = {}
+        cur = None
+        for line in g("diff", "-U0", "--no-color", base, "--", ".").splitlines():
+            if line.startswith("+++ "):
+                cur = line[6:] if line.startswith("+++ b/") else None
+                if cur is not None:
+                    out.setdefault(cur, set())
+            elif line.startswith("@@") and cur:
+                m = re.search(r"\+(\d+)(?:,(\d+))?", line)
+                if m:
+                    start, n = int(m.group(1)), int(m.group(2) or 1)
+                    out[cur].update(range(start, start + n))
+        for rel in g("ls-files", "--others", "--exclude-standard").splitlines():  # new, uncommitted
+            try:
+                n = sum(1 for _ in open(os.path.join(ws, rel), encoding="utf-8", errors="replace"))
+            except OSError:
+                continue
+            out[rel.strip()] = set(range(1, n + 1))
+        return out
+
     def run_security_scan(self, pid: str) -> Dict[str, Any]:
         from observability.audit import contains_secret
         from quality_gates.artifacts import source_files
@@ -1004,7 +1045,8 @@ class Lifecycle:
             (re.compile(r"shell\s*=\s*True"), "medium", "subprocess with shell=True"),
             (re.compile(r"(?i)debug\s*=\s*True"), "low", "debug mode enabled"),
             (re.compile(r"(?i)allow_origins\s*=\s*\[\s*['\"]\*['\"]"), "low", "CORS allows any origin"),
-            (re.compile(r"(?i)(password|secret|api_key)\s*=\s*['\"][^'\"]{6,}['\"]"), "high",
+            # a literal secret value has no spaces ("At least 8 characters." is a message, not a key)
+            (re.compile(r"(?i)(password|secret|api_key)\s*=\s*['\"][^'\"\s]{6,}['\"]"), "high",
              "hard-coded credential"),
             (re.compile(r"execute\(\s*f?['\"].*(%s|\{).*['\"]\s*%|execute\(\s*f['\"]"), "high",
              "SQL built with string formatting"),
@@ -1012,7 +1054,13 @@ class Lifecycle:
              "hard-coded localhost URL/port (breaks on any other host/port)"),
         ]
         findings = []
+        changed = self._changed_lines(pid)  # existing repo: only what this run added or changed
+        ignored = self._git_ignored(ws, source_files(ws, include_tests=False))
         for rel in source_files(ws, include_tests=False):
+            if rel in ignored:
+                continue  # never committed (.env, build output)
+            if changed is not None and rel.replace("\\", "/") not in changed:
+                continue
             if not rel.lower().endswith((".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".mjs", ".json", ".env",
                                          ".yml", ".yaml", ".toml", ".cfg", ".ini")):
                 continue
@@ -1021,6 +1069,8 @@ class Lifecycle:
             except OSError:
                 continue
             for i, line in enumerate(lines, 1):
+                if changed is not None and i not in changed[rel.replace("\\", "/")]:
+                    continue
                 if contains_secret(line):
                     findings.append({"file": rel, "line": i, "severity": "critical", "rule": "secret in source"})
                 for rx, sev, rule in risky:
