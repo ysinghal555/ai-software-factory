@@ -212,6 +212,7 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(u2["llm_calls"], 8)
 
     def test_waits_for_an_answer_then_continues_without_restart(self):
+        os.environ["FACTORY_HUMAN_TIMEOUT_S"] = "-1"  # waiting switched on for this test
         from core import commands as C
         from runner.supervisor import Supervisor
         C.name_project(self.ctx, self.pid, "tiny-notes-page", "A tiny page to keep short notes.")
@@ -238,6 +239,7 @@ class SupervisorTests(unittest.TestCase):
         self.assertIn("human.answered", acts)
 
     def test_unanswered_question_ends_the_run_after_the_wait_budget(self):
+        os.environ["FACTORY_HUMAN_TIMEOUT_S"] = "-1"  # waiting switched on for this test
         from core import commands as C
         from runner.supervisor import Supervisor
         C.escalate(self.ctx, self.pid, "Need the production database password")

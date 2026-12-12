@@ -66,7 +66,8 @@ class ChangeRequestTests(unittest.TestCase):
         nx = self.ctx.lc.next(self.pid)
         self.assertNotEqual(nx["status"], "WAITING_HUMAN", nx)
         self.assertEqual(self.state.count_interventions(self.pid), 1)  # still honestly counted
-        # a real escalation still waits
+        # a real escalation waits only when waiting is switched on (negative timeout)
+        os.environ["FACTORY_HUMAN_TIMEOUT_S"] = "-1"
         self.C.escalate(self.ctx, self.pid, "Which payment provider must be used?")
         self.assertEqual(self.ctx.lc.next(self.pid)["status"], "WAITING_HUMAN")
 
