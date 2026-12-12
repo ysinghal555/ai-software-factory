@@ -38,6 +38,10 @@ from observability.floor_reporter import clear_lease, write_lease
 AUTH_ERROR_HINTS = ("provider.auth", "authorization failed", "unauthorized", "invalid api key",
                     "incorrect api key", "invalid_api_key", "authentication failed", "forbidden")
 
+# Out of credit / quota: waiting does not help either; move to the fallback model at once.
+QUOTA_ERROR_HINTS = ("provider.quota", "requires more credits", "available credits", "insufficient credits",
+                     "insufficient_quota", "payment required", "exceeded your current quota")
+
 PROVIDER_ERROR_HINTS = ("429", "rate limit", "ratelimit", "too many requests", "overloaded", "503",
                         "502", "504", "econnreset", "etimedout", "socket hang up", "provider error",
                         "service unavailable", "connection error", "fetch failed")
@@ -142,11 +146,12 @@ def run_opencode(agent: str, model: str, message: str, log_path: str, title: str
     blob = " ".join(errors).lower()
     failed = code != 0 or (not texts and tools == 0)
     auth_error = failed and any(h in blob for h in AUTH_ERROR_HINTS)
-    provider_error = failed and (auth_error or any(h in blob for h in PROVIDER_ERROR_HINTS))
+    quota_error = failed and any(h in blob for h in QUOTA_ERROR_HINTS)
+    provider_error = failed and (auth_error or quota_error or any(h in blob for h in PROVIDER_ERROR_HINTS))
     return {"exit_code": code, "session": session, "usage": usage, "tool_calls": tools,
             "text_tail": "\n".join(texts)[-1500:], "text_full": "\n".join(texts)[-20000:], "errors": errors[-5:], "timed_out": timed_out,
             "stopped_when_done": stopped_done,
-            "provider_error": provider_error, "auth_error": auth_error, "seconds": round(time.time() - t0, 1), "log": log_path}
+            "provider_error": provider_error, "auth_error": auth_error, "quota_error": quota_error, "seconds": round(time.time() - t0, 1), "log": log_path}
 
 
 def model_check(model: str) -> Dict[str, Any]:
@@ -256,9 +261,13 @@ class Supervisor:
         self.st.conn.commit()
 
     def _provider_block_reason(self, res: Dict[str, Any]) -> str:
+        if res.get("quota_error"):
+            return (f"model provider is out of credit/quota for {self.model} and no fallback model "
+                    f"worked - add credit or run with another --model")
         if res.get("auth_error"):
             prov = self.model.split("/", 1)[0]
-            env = {"nvidia": "NVIDIA_API_KEY", "buildathon": "BUILDATHON_LLM_API_KEY"}.get(prov, "the provider's API key")
+            env = {"nvidia": "NVIDIA_API_KEY", "buildathon": "BUILDATHON_LLM_API_KEY",
+                   "openrouter": "OPENROUTER_API_KEY"}.get(prov, "the provider's API key")
             return (f"model provider rejected the API key for {self.model} (authorization failed) - "
                     f"check {env}, or run with another --model")
         return ("model provider unavailable after retries and fallbacks: "
@@ -374,8 +383,8 @@ class Supervisor:
             if not res.get("provider_error"):
                 return res
             attempt += 1
-            if res.get("auth_error"):
-                attempt = self.retry_attempts  # a rejected key never recovers by waiting
+            if res.get("auth_error") or res.get("quota_error"):
+                attempt = self.retry_attempts  # a rejected key / empty balance never recovers by waiting
             if attempt >= self.retry_attempts:
                 if self.model_idx + 1 < len(self.models):
                     self.model_idx += 1

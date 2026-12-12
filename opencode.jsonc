@@ -36,6 +36,23 @@
         "qwen3-coder-next": { "name": "Qwen3 Coder Next", "limit": { "context": 131072, "output": 16384 } }
       }
     },
+    // OpenRouter (OpenAI-compatible): open-weight models with fast throughput. Needs
+    // OPENROUTER_API_KEY (user environment variable; never in this file or the repo).
+    "openrouter": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "OpenRouter",
+      "options": {
+        "baseURL": "https://openrouter.ai/api/v1",
+        "apiKey": "{env:OPENROUTER_API_KEY}",
+        "headers": { "X-Title": "ai-software-factory" }
+      },
+      "models": {
+        "moonshotai/kimi-k3.1-pro": { "name": "Kimi K3.1 Pro", "limit": { "context": 262144, "output": 32768 } },
+        "deepseek/deepseek-v4.1-flash-1017": { "name": "DeepSeek V4.1 Flash", "limit": { "context": 262144, "output": 32768 } },
+        "z-ai/glm-5.4": { "name": "GLM 5.4", "limit": { "context": 262144, "output": 32768 } },
+        "qwen/qwen4-35b-a3b": { "name": "Qwen4 35B A3B", "limit": { "context": 262144, "output": 32768 } }
+      }
+    },
     // Any local open model through Ollama (`ollama serve`); use --model ollama/<name>.
     "ollama": {
       "npm": "@ai-sdk/openai-compatible",

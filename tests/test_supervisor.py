@@ -303,6 +303,25 @@ class SupervisorTests(unittest.TestCase):
             fconfig.opencode_bin = orig
         self.assertTrue(res["auth_error"] and res["provider_error"], res)
 
+    def test_out_of_credit_falls_back_at_once(self):
+        from core import commands as C
+        from runner.supervisor import Supervisor
+        C.name_project(self.ctx, self.pid, "tiny-notes-page", "A tiny page to keep short notes.")
+        calls = []
+
+        def runner(agent, model, message, log, title, timeout, cwd):
+            calls.append(model)
+            if model == "openrouter/x":
+                return {"exit_code": 1, "tool_calls": 0, "usage": {}, "provider_error": True, "quota_error": True,
+                        "errors": ['{"type": "provider.quota", "message": "This request requires more credits", "status": 402}']}
+            return {"provider_error": False, "usage": {}}
+
+        self.ctx.cfg["fallback_models"] = ["buildathon/y"]
+        sup = Supervisor(self.ctx, self.pid, "openrouter/x", runner=runner, sleep=lambda s: None, max_iterations=2)
+        sup.stall_limit = 10
+        sup.run()
+        self.assertEqual(calls[:2], ["openrouter/x", "buildathon/y"])  # no retries on an empty balance
+
 
 if __name__ == "__main__":
     unittest.main()

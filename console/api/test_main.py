@@ -86,7 +86,8 @@ def test_build_rejects_unknown_model(client, fake_popen):
 
 def test_build_without_any_key(client, fake_popen, monkeypatch):
     monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
-    monkeypatch.delenv("BUILDATHON_LLM_API_KEY", raising=False)  # key of the default model
+    monkeypatch.delenv("BUILDATHON_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)  # key of the default model
     r = client.post("/api/builds", json={"problem": "Build x app"})
     assert r.status_code == 422 and not fake_popen
 
