@@ -105,3 +105,37 @@ def test_default_model_is_the_factory_configured_model():
     import json as _j
     cfg = _j.loads((main.FACTORY_ROOT / "factory" / "config.json").read_text(encoding="utf-8"))
     assert main.MODELS[0] == cfg["model"]
+
+
+def test_build_without_push_uses_local_only_config(client, fake_popen):
+    client.post("/api/builds", json={"problem": "Build a todo app", "api_key": "k"})
+    cfg = fake_popen[0]["env"]["FACTORY_CONFIG"]
+    assert main.json.loads(open(cfg).read())["git"]["enabled"] is False
+
+
+def test_build_with_push_uses_real_config(client, fake_popen, monkeypatch):
+    monkeypatch.delenv("FACTORY_CONFIG", raising=False)
+    client.post("/api/builds", json={"problem": "Build a todo app", "api_key": "k", "push": True})
+    assert "FACTORY_CONFIG" not in fake_popen[0]["env"]
+
+
+def test_app_start_without_factory_json_409(client):
+    assert client.post("/api/projects/proj_0123456789/app/start").status_code == 409
+
+
+def test_app_start_runs_and_stops(client, tmp_path):
+    ws = tmp_path / "ws"
+    (ws / "factory.json").write_text(main.json.dumps({"app": {
+        "start": "{python} -m http.server {port} --bind 127.0.0.1", "health": "/", "url": "/"}}))
+    r = client.post("/api/projects/proj_0123456789/app/start")
+    try:
+        assert r.status_code == 200 and r.json()["running"] and r.json()["url"].startswith("http://127.0.0.1:")
+    finally:
+        assert client.post("/api/projects/proj_0123456789/app/stop").json() == {"running": False}
+
+
+def test_project_log_survives_restart(client, fake_popen):
+    client.post("/api/builds", json={"problem": "Build a todo app", "api_key": "k"})
+    main.BUILDS.clear()  # console restarted
+    r = client.get("/api/projects/proj_abcdef0123/log")
+    assert r.status_code == 200 and "proj_abcdef0123" in r.json()["text"]

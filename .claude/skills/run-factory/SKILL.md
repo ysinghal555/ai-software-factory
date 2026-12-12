@@ -6,6 +6,10 @@ description: Run, check or troubleshoot the AI Software Factory in this repo (ai
 # Run the AI Software Factory
 
 This repo (`ai-software-factory`) is the only factory; never use `Desktop\Factory`. Run commands from the repo root.
+
+**Git: `main` only.** Work on `main`; never create other branches (no feature, backup or safety branches).
+Before changing files: `git switch main` and `git pull --ff-only origin main`. Back up with a folder copy, not a branch.
+Commit or push only when the user asks in that message.
 The factory's own runbook is `.opencode/skills/factory-runbook/SKILL.md`; README.md has the full flow.
 
 ## Settings

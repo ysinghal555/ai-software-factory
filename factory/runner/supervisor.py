@@ -38,6 +38,11 @@ PROVIDER_ERROR_HINTS = ("429", "rate limit", "ratelimit", "too many requests", "
                         "service unavailable", "connection error", "fetch failed")
 
 
+def _heartbeat_on() -> bool:
+    """FACTORY_HEARTBEAT=0 turns the heartbeat off on a local machine; on by default."""
+    return os.environ.get("FACTORY_HEARTBEAT", "1") != "0"
+
+
 def _kill_tree(proc: subprocess.Popen) -> None:
     try:
         if os.name == "nt":
@@ -208,7 +213,8 @@ class Supervisor:
         from observability import heartbeat as hb
         while not self._stop.wait(30):
             write_lease(fconfig.state_dir(), self.pid, True)
-            hb.ensure_running(self.pid)  # revive a dead heartbeat (else the board shows STALLED)
+            if _heartbeat_on():
+                hb.ensure_running(self.pid)  # revive a dead heartbeat (else the board shows STALLED)
 
     def _signature(self) -> str:
         st, pid = self.st, self.pid
@@ -391,7 +397,8 @@ class Supervisor:
             self.log("run.refused", args={"reason": "another supervisor is running", "pid": other.get("pid")})
             return {"status": "REFUSED", "project_id": self.pid,
                     "summary": f"another supervisor (pid {other.get('pid')}) is already running this project"}
-        hb.ensure_running(self.pid)
+        if _heartbeat_on():
+            hb.ensure_running(self.pid)
         write_lease(fconfig.state_dir(), self.pid, True)
         lease_thread = threading.Thread(target=self._lease_loop, daemon=True)
         lease_thread.start()

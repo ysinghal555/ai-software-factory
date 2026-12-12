@@ -128,5 +128,15 @@ class ChangeRequestTests(unittest.TestCase):
         self.assertEqual(A.check_spec(self.ws), [])
 
 
+    def test_unanswered_question_gets_safe_default(self):
+        self.C.escalate(self.ctx, self.pid, "Which currency?")
+        os.environ["FACTORY_HUMAN_TIMEOUT_S"] = "-1"
+        self.assertEqual(self.ctx.lc.next(self.pid, auto_run=False)["status"], "WAITING_HUMAN")
+        os.environ.pop("FACTORY_HUMAN_TIMEOUT_S")  # default: decide at once
+        self.assertNotEqual(self.ctx.lc.next(self.pid, auto_run=False)["status"], "WAITING_HUMAN")
+        row = self.state.conn.execute("SELECT decision FROM interventions").fetchone()
+        self.assertEqual(row[0], "auto-default")
+
+
 if __name__ == "__main__":
     unittest.main()

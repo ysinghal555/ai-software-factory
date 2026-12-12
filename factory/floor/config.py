@@ -44,7 +44,7 @@ DEFAULTS: dict[str, str] = {
     "FACTORY_NPM_REGISTRY": "",
     "FACTORY_CMD_UI_LINT": "",
     # Humans
-    "FACTORY_HUMAN_TIMEOUT_S": "120",
+    "FACTORY_HUMAN_TIMEOUT_S": "0",
     # Issues
     "FACTORY_ISSUE_POLL_S": "60",
     # Model (used by run-factory.ps1 for OpenCode)

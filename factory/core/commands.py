@@ -73,10 +73,10 @@ def build(ctx: Ctx, problem: str, repo: Optional[str], heartbeat: bool = True,
     ctx.audit.log("cli", "project.build", pid, args={"problem": problem[:500], "repo": repo})
     pipeline = ctx.reporter.pipeline(pid)
     hb = None
-    # Heartbeat disabled for now (user request 2026-12-12); uncomment to send it again.
-    # if heartbeat:
-    #     from observability import heartbeat as hbmod
-    #     hb = hbmod.ensure_running(pid)
+    # FACTORY_HEARTBEAT=0 turns the heartbeat off on a local machine; on by default
+    if heartbeat and os.environ.get("FACTORY_HEARTBEAT", "1") != "0":
+        from observability import heartbeat as hbmod
+        hb = hbmod.ensure_running(pid)
     return {"project_id": pid, "workspace": ws, "pipeline": pipeline, "heartbeat": hb}
 
 

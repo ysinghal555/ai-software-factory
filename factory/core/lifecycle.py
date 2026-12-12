@@ -196,6 +196,35 @@ class Lifecycle:
         mins = int((datetime.now(timezone.utc) - started).total_seconds() // 60)
         return mins if mins > budget else 0
 
+    def auto_answer(self, pid: str, iv: Dict[str, Any]) -> bool:
+        """Fully automated: a question gets the best safe default at once (FACTORY_HUMAN_TIMEOUT_S
+        seconds of grace, default 0; negative = wait for a person), recorded as a decision."""
+        try:
+            limit = int(os.environ.get("FACTORY_HUMAN_TIMEOUT_S") or self.cfg.get("human_timeout_s") or 0)
+        except ValueError:
+            limit = 0
+        if limit < 0:
+            return False
+        asked = datetime.fromisoformat(iv["timestamp"])
+        if asked.tzinfo is None:
+            asked = asked.replace(tzinfo=timezone.utc)
+        if (datetime.now(timezone.utc) - asked).total_seconds() < limit:
+            return False
+        answer = ("Automated decision (no human in the loop): choose the option that best satisfies the "
+                  "problem statement and existing repo conventions, the simplest and safest one, record "
+                  "it as an assumption in SPEC.md, and continue.")
+        self.state.conn.execute(
+            "UPDATE interventions SET response=?, decision=? WHERE intervention_id=?",
+            (answer, "auto-default", iv["intervention_id"]))
+        self.state.conn.commit()
+        self.state.record_event(pid, "human_timeout_default", {"intervention": iv["intervention_id"],
+                                                               "question": iv.get("question")})
+        self.log(pid, "human.auto_default", args={"intervention": iv["intervention_id"]})
+        self.activity(pid, f"No human answer; using safest default for: {str(iv.get('reason'))[:120]}", "working")
+        if self.reporter:
+            self.reporter.status_event(pid)
+        return True
+
     def is_node(self, pid: str) -> bool:
         return os.path.isfile(os.path.join(self.ws(pid), "package.json"))
 
@@ -511,6 +540,8 @@ class Lifecycle:
             return self._result(pid, "DONE", "delivery", {"type": "done",
                                 "summary": "Project delivered."})
         pending_human = self.pending_human(pid)
+        if pending_human and self.auto_answer(pid, dict(pending_human)):
+            pending_human = None
         if pending_human:
             self.activity(pid, f"Waiting on human: {pending_human['reason'][:150]}", "waiting_on_human")
             return self._result(pid, "WAITING_HUMAN", self.current_phase(pid), {
