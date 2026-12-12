@@ -178,8 +178,10 @@ class Lifecycle:
             if not tasks:
                 errs.append("no tasks")
             for t in tasks:
-                if t["status"] != "complete":
+                if t["status"] not in ("complete", "deferred"):
                     errs.append(f"{t['task_id']}: {t['status']}")
+            if tasks and all(t["status"] == "deferred" for t in tasks):
+                errs.append("every task is deferred; nothing was built")
         elif phase == "review":
             rv = self.state.latest_review(pid, None)
             if not rv:
@@ -347,7 +349,34 @@ class Lifecycle:
             self.state.create_task(spec)
             self.state.record_event(pid, "task_registered", {"task_id": tid, "agent": t["agent"]})
         self.log(pid, "tasks.import", result={"count": len(tasks)})
+        self.defer_optional_tasks(pid)
         return True, []
+
+    def defer_optional_tasks(self, pid: str) -> List[str]:
+        """A task whose requirements are ALL UNKNOWN/PROPOSED/BLOCKED is optional scope: it is
+        deferred (reported in delivery.json) instead of being built on a guess or escalated
+        to a human. Tasks mixing real and optional requirements stay normal work."""
+        from quality_gates.artifacts import deferrable_req_ids
+        optional = set(deferrable_req_ids(self.requirements(pid)))
+        deferred = []
+        if not optional:
+            return deferred
+        for t in self.state.list_tasks(pid):
+            if t["status"] != "pending":
+                continue
+            reqs = {x.strip() for x in (t.get("requirement_id") or "").split(",") if x.strip()}
+            if reqs and reqs <= optional:
+                self.state.conn.execute(
+                    "UPDATE tasks SET status='deferred', evidence=? WHERE task_id=?",
+                    (json.dumps({"deferred": True, "reason": "all requirements are "
+                                 "UNKNOWN/PROPOSED/BLOCKED (open scope, not built)",
+                                 "requirements": sorted(reqs)}), t["task_id"]))
+                self.state.conn.commit()
+                self.state.record_event(pid, "task_deferred", {"task_id": t["task_id"], "reqs": sorted(reqs)})
+                deferred.append(t["task_id"])
+        if deferred:
+            self.log(pid, "tasks.deferred", result={"tasks": deferred})
+        return deferred
 
     def add_defect(self, pid: str, title: str, severity: str, task_id: Optional[str] = None,
                    root_cause: Optional[str] = None, source: Optional[str] = None) -> str:
@@ -635,6 +664,7 @@ class Lifecycle:
                 "instruction": "Resolve these problems:" + fix}
 
     def _implementation_action(self, pid: str, errs: List[str]) -> Dict[str, Any]:
+        self.defer_optional_tasks(pid)
         tasks = self.state.list_tasks(pid)
         by_status = {s: [t for t in tasks if t["status"] == s]
                      for s in ("in_progress", "implemented", "pending")}
@@ -836,6 +866,8 @@ class Lifecycle:
             b.append("no tasks")
         placeholders = ("implemented per acceptance criteria", "done", "complete", "ok", "")
         for t in tasks:
+            if t["status"] == "deferred":
+                continue  # optional scope; listed in delivery.json["deferred_scope"]
             if t["status"] != "complete":
                 b.append(f"task {t['task_id']} is {t['status']}")
             if (t.get("execution_mode") or "").upper() != "REAL":
@@ -883,6 +915,8 @@ class Lifecycle:
                                          "execution_mode", "evidence", "attempts")} for t in tasks],
             "tests": {k: ({"passed": v["passed"], "failed": v["failed"], "command": v.get("command"),
                            "ran_at": v["ran_at"]} if v else None) for k, v in tests.items()},
+            "deferred_scope": [{"task_id": t["task_id"], "requirements": t["requirement_id"],
+                                "description": t["description"]} for t in tasks if t["status"] == "deferred"],
             "commits": len(self.state.list_commits(pid)),
             "human_interventions": self.state.count_interventions(pid),
             "artifacts": [f for f in ("requirements.md", "scenarios.md", "architecture.md", "tasks.json",
@@ -896,7 +930,9 @@ class Lifecycle:
                                   _allow_delivery=True)
         unit = tests["unit"] or {}
         e2e = tests["e2e"]
-        msg = (f"{p.get('slug') or p['name']} delivered: {len(tasks)}/{len(tasks)} tasks, "
+        built = [t for t in tasks if t["status"] != "deferred"]
+        msg = (f"{p.get('slug') or p['name']} delivered: {len(built)}/{len(built)} tasks"
+               + (f" ({len(tasks) - len(built)} optional deferred)" if len(built) != len(tasks) else "") + ", "
                f"unit {unit.get('passed', 0)}/{unit.get('passed', 0) + unit.get('failed', 0)} passing"
                + (f", e2e {e2e['passed']}/{e2e['passed'] + e2e['failed']} passing" if e2e else ""))
         self.state.set_activity(pid, msg, "done")

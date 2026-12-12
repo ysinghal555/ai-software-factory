@@ -138,6 +138,15 @@ def check_requirements(ws: str) -> Tuple[List[str], Dict[str, Any]]:
     return errs, info
 
 
+# Requirements the factory must NOT build on its own judgement nor stop for: they are
+# deferred (recorded as open scope in the delivery report) instead of escalated to a human.
+DEFERRABLE_CLASSES = ("UNKNOWN", "PROPOSED", "BLOCKED")
+
+
+def deferrable_req_ids(info: Dict[str, Any]) -> List[str]:
+    return [r["id"] for r in info.get("reqs", []) if r.get("classification") in DEFERRABLE_CLASSES]
+
+
 def active_req_ids(info: Dict[str, Any]) -> List[str]:
     return [r["id"] for r in info.get("reqs", []) if r.get("classification") != "BLOCKED"]
 

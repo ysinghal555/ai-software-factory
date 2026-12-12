@@ -110,7 +110,8 @@ def build_heartbeat(state, project_id: str, cfg: Dict[str, Any], *, state_dir: s
         status = "blocked"
         now_text = f"No factory activity for {int((time.time() - last) / 60)} min - run `cli.py run --resume`"
     if tasks:
-        progress = {"done": sum(1 for t in tasks if t["status"] == "complete"), "total": len(tasks)}
+        built = [t for t in tasks if t["status"] != "deferred"]
+        progress = {"done": sum(1 for t in built if t["status"] == "complete"), "total": len(built)}
     else:
         phases = {r["phase"]: r["status"] for r in state.conn.execute(
             "SELECT phase, status FROM phases WHERE project_id = ?", (project_id,))}
@@ -180,10 +181,18 @@ class FloorReporter:
         res = self._send(project_id, {"type": "pipeline", "stages": list(PHASES),
                                       "stage": p.get("current_phase") or PHASES[0]})
         if res.get("sent"):
-            self.state.conn.execute("UPDATE projects SET floor_pipeline_sent = 1 WHERE project_id = ?",
-                                    (project_id,))
+            self.state.conn.execute(
+                "UPDATE projects SET floor_pipeline_sent = 1, floor_endpoint = ? WHERE project_id = ?",
+                (self.client.url, project_id))
             self.state.conn.commit()
         return res
+
+    def endpoint_changed(self, project_id: str) -> bool:
+        """True when the pipeline went to a different Floor endpoint than the one configured now
+        (e.g. a local mock, then the organisers' server): the new server must get `pipeline` first."""
+        p = self.state.get_project(project_id) or {}
+        return bool(self.client.url and p.get("floor_pipeline_sent")
+                    and (p.get("floor_endpoint") or "") != self.client.url)
 
     def stage_change(self, project_id: str) -> Dict[str, Any]:
         p = self.state.get_project(project_id) or {}

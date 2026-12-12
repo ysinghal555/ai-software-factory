@@ -135,7 +135,7 @@ class _MockFloor(http.server.BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(n)
         time.sleep(self.delay)
-        _MockFloor.received.append({"auth": self.headers.get("Authorization"),
+        _MockFloor.received.append({"auth": self.headers.get("Authorization"), "path": self.path,
                                     "body": json.loads(body), "size": n})
         self.send_response(self.status)
         self.end_headers()
@@ -182,6 +182,32 @@ class FloorTests(unittest.TestCase):
         self.assertNotIn("status", bodies[2])
         self.assertTrue(all(m["auth"] == "Bearer ft_secret_token_123" for m in _MockFloor.received))
         self.assertTrue(all(m["size"] <= 32 * 1024 for m in _MockFloor.received))
+
+    def test_pipeline_resent_when_endpoint_changes(self):
+        from core import config as fconfig
+        from observability.floor_reporter import FloorReporter
+        from observability import heartbeat as hb
+        st = FactoryState(os.path.join(self.sd, "f.db"))
+        try:
+            ws = os.path.join(self.sd, "ws")
+            os.makedirs(ws)
+            st.create_project("proj_x", "x", "problem", ws)
+            cfg = fconfig.load_config()
+
+            def tick(url):
+                rep = FloorReporter(st, cfg, self.sd, ROOT, client=FloorClient(url, "tok12345678", state_dir=self.sd))
+                hb.tick(st, rep, "proj_x")
+
+            mock_a, real_b = self.url, self.url.replace("/v1/events", "/b/v1/events")
+            tick(mock_a)
+            tick(mock_a)
+            tick(real_b)  # endpoint switched: the new server must receive pipeline before heartbeats
+            seen = [(m["path"].startswith("/b/"), m["body"]["type"]) for m in _MockFloor.received
+                    if m["auth"] == "Bearer tok12345678"]  # ignore late replies from other tests
+            self.assertEqual(seen, [(False, "pipeline"), (False, "heartbeat"), (False, "heartbeat"),
+                                    (True, "pipeline"), (True, "heartbeat")])
+        finally:
+            st.close()
 
     def test_invalid_stages_rejected_locally(self):
         r = self.client().send({"type": "pipeline", "stages": ["a", "a"]})

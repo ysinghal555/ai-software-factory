@@ -130,6 +130,32 @@ class SupervisorTests(unittest.TestCase):
         t = self.state.get_task("T-b")
         self.assertEqual((t["status"], t["review_cycles"]), ("in_progress", 1))
 
+    def test_optional_scope_tasks_are_deferred_not_built_or_escalated(self):
+        ws = self.state.get_project(self.pid)["workspace_path"]
+        with open(os.path.join(ws, "requirements.md"), "w", encoding="utf-8") as f:
+            f.write("# R\n\n**Interface:** api\n\n"
+                    "### REQ-001: Core\n- Classification: CONFIRMED\n- Acceptance Criteria:\n  - works\n\n"
+                    "### REQ-002: Offline mode\n- Classification: UNKNOWN\n- Acceptance Criteria:\n  - tbd\n\n"
+                    "### REQ-003: i18n\n- Classification: PROPOSED\n- Acceptance Criteria:\n  - tbd\n")
+        mk = lambda tid, reqs, deps=(): {"task_id": tid, "project_id": self.pid, "description": tid,
+                                         "agent": "backend-engineer", "execution_mode": "REAL",
+                                         "requirement_id": ",".join(reqs), "dependencies": list(deps)}
+        self.state.create_task(mk("A", ["REQ-001", "REQ-002"]))      # mixed -> real work
+        self.state.create_task(mk("B", ["REQ-002"]))                  # optional only -> deferred
+        self.state.create_task(mk("C", ["REQ-003"]))                  # optional only -> deferred
+        self.state.create_task(mk("D", ["REQ-001"], deps=["B"]))      # depends on deferred
+        lc = self.ctx.lc
+        self.assertEqual(sorted(lc.defer_optional_tasks(self.pid)), ["B", "C"])
+        self.assertEqual(self.state.get_task("A")["status"], "pending")
+        ready = {t["task_id"] for t in self.state.ready_tasks(self.pid)}
+        self.assertEqual(ready, {"A", "D"})  # deferred dependency does not block
+        blockers = lc.delivery_blockers(self.pid)
+        self.assertFalse(any("task B" in b or "task C" in b for b in blockers), blockers)
+        self.assertTrue(any("task A is pending" in b for b in blockers))
+        ok, errs = lc.evaluate(self.pid, "implementation")
+        self.assertFalse(ok)
+        self.assertNotIn("B: deferred", errs)
+
 
 if __name__ == "__main__":
     unittest.main()

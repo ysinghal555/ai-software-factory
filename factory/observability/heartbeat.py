@@ -84,6 +84,12 @@ def tick(state: FactoryState, reporter: FloorReporter, project_id: str) -> Dict[
     if not p:
         return {"exit": True, "reason": "project not found"}
     out: Dict[str, Any] = {}
+    if reporter.endpoint_changed(project_id):
+        # New Floor server: its record of this team starts empty, so announce the stages again.
+        state.conn.execute("UPDATE projects SET floor_pipeline_sent = 0, floor_done_sent = 0 "
+                           "WHERE project_id = ?", (project_id,))
+        state.conn.commit()
+        p = state.get_project(project_id)
     if not p.get("floor_pipeline_sent") and not p.get("floor_done_sent"):
         out["pipeline"] = reporter.pipeline(project_id)
     if p.get("status") == "delivered":

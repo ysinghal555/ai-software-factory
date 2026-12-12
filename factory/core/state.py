@@ -196,6 +196,7 @@ class FactoryState:
             "run_status": "TEXT DEFAULT 'working'",
             "floor_pipeline_sent": "INTEGER DEFAULT 0",
             "floor_done_sent": "INTEGER DEFAULT 0",
+            "floor_endpoint": "TEXT",
             "usage_baseline": "TEXT",
             "usage_stream": "TEXT",
             "usage_last": "TEXT",
@@ -568,7 +569,7 @@ class FactoryState:
             if t["status"] != "pending":
                 continue
             deps = t.get("dependencies", [])
-            if all(statuses.get(d) == "complete" for d in deps):
+            if all(statuses.get(d) in ("complete", "deferred") for d in deps):
                 ready.append(t)
         return ready
 
