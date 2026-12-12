@@ -298,6 +298,27 @@ class PublisherTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.d, ignore_errors=True)
 
+    def test_phase_commit_never_sweeps_in_unreviewed_code(self):
+        # Found live: a change reopened analysis while task T1 awaited review, and
+        # 'chore(analysis)' committed T1's code, leaving nothing for feat(T1).
+        from core.lifecycle import Lifecycle
+
+        class _L:  # only what _phase_paths needs
+            def ws(_, pid):
+                return self.ws
+        _write(os.path.join(self.ws, "requirements.md"), "# R\n")
+        _write(os.path.join(self.ws, "factory.json"), "{}\n")
+        _write(os.path.join(self.ws, "app", "main.py"), "x = 1\n")        # T1 code, not reviewed
+        _write(os.path.join(self.ws, "tests", "test_main.py"), "def test_x(): pass\n")
+        _write(os.path.join(self.ws, "requirements.txt"), "fastapi\n")    # dependency = code
+        paths = Lifecycle._phase_paths(_L(), "p", "analysis")
+        r = self.pub.commit("chore(analysis): analysis complete", paths)
+        self.assertEqual(sorted(r["files"]), [".gitignore", "factory.json", "requirements.md"], r)
+        t1 = self.pub.commit("feat(T1): skeleton")  # accepted task takes the rest
+        self.assertEqual(sorted(t1["files"]), ["app/main.py", "requirements.txt", "tests/test_main.py"])
+        qa = Lifecycle._phase_paths(_L(), "p", "qa")
+        self.assertIn("tests", qa)
+
     def test_incremental_commits_are_pushed(self):
         _write(os.path.join(self.ws, "a.py"), "a = 1\n")
         r1 = self.pub.commit("feat(T1): a")

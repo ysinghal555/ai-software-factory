@@ -355,7 +355,8 @@ class Lifecycle:
     def complete_phase(self, pid: str, phase: str) -> None:
         self._set_phase(pid, phase, "completed", evidence="gates passed (see quality_gate_results)")
         self.log(pid, "phase.complete", args={"phase": phase})
-        self.commit(pid, f"chore({phase}): {PHASE_LABEL[phase].lower()} complete")
+        self.commit(pid, f"chore({phase}): {PHASE_LABEL[phase].lower()} complete",
+                    paths=self._phase_paths(pid, phase))
         idx = PHASES.index(phase)
         if idx + 1 < len(PHASES):
             self.start_phase(pid, PHASES[idx + 1])
@@ -375,14 +376,31 @@ class Lifecycle:
 
     # ================================================================ git
 
-    def commit(self, pid: str, message: str, task_id: Optional[str] = None) -> Dict[str, Any]:
+    def _phase_paths(self, pid: str, phase: str) -> List[str]:
+        """What a phase commit may contain: the phase's documents (top-level non-code files), never
+        application code. Code is committed only after verification - by the task-acceptance,
+        defect-fix and delivery commits. (Found live: a change request reopened analysis while a
+        task awaited review, and 'chore(analysis)' swept the unreviewed code in.) QA's commit also
+        carries the test suites the QA run just verified."""
+        from quality_gates.artifacts import is_code
+        ws = self.ws(pid)
+        paths = [f for f in sorted(os.listdir(ws))
+                 if os.path.isfile(os.path.join(ws, f)) and (not is_code(f) or f == "factory.json")]
+        if phase == "qa":
+            paths += [d for d in ("e2e", "tests") if os.path.isdir(os.path.join(ws, d))]
+        return paths
+
+    def commit(self, pid: str, message: str, task_id: Optional[str] = None,
+               paths: Optional[List[str]] = None) -> Dict[str, Any]:
         if not self.publisher_factory or not (self.cfg.get("git") or {}).get("enabled"):
             return {"committed": False, "reason": "git disabled"}
         try:
             pub = self.publisher_factory(self.project(pid))
             if pub is None:
                 return {"committed": False, "reason": "no publisher"}
-            res = pub.commit(message)
+            if paths is not None and not paths:
+                return {"committed": False, "reason": "nothing to commit"}
+            res = pub.commit(message, paths)
         except Exception as e:  # noqa: BLE001
             res = {"committed": False, "error": str(e)[:300]}
         if res.get("committed"):
