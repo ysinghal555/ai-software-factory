@@ -115,7 +115,7 @@ def run_opencode(agent: str, model: str, message: str, log_path: str, title: str
     blob = " ".join(errors).lower()
     provider_error = (code != 0 or (not texts and tools == 0)) and any(h in blob for h in PROVIDER_ERROR_HINTS)
     return {"exit_code": code, "session": session, "usage": usage, "tool_calls": tools,
-            "text_tail": "\n".join(texts)[-1500:], "errors": errors[-5:], "timed_out": timed_out,
+            "text_tail": "\n".join(texts)[-1500:], "text_full": "\n".join(texts)[-20000:], "errors": errors[-5:], "timed_out": timed_out,
             "provider_error": provider_error, "seconds": round(time.time() - t0, 1), "log": log_path}
 
 
@@ -218,6 +218,30 @@ class Supervisor:
                 m[k] = m.get(k, 0.0) + v
         self.st.conn.execute("UPDATE projects SET usage_stream=? WHERE project_id=?", (json.dumps(acc), self.pid))
         self.st.conn.commit()
+
+    def _record_review_from_text(self, task_id: Optional[str], res: Dict[str, Any]) -> None:
+        """The reviewer must record its decision itself; if it only stated it, record the explicit
+        'DECISION: ...' line on its behalf through the normal evidence API (same guards apply).
+        Without an explicit line nothing is recorded and the review step simply repeats."""
+        import re
+        from core import commands as C
+        if task_id:
+            t = self.st.get_task(task_id)
+            if not t or t["status"] != "implemented":
+                return  # already decided (or invalidated)
+        else:
+            rv = self.st.latest_review(self.pid, None)
+            if rv and not self.lc.code_changed_since(self.pid, rv["created_at"]):
+                return
+        text = res.get("text_full") or res.get("text_tail") or ""
+        m = list(re.finditer(r"DECISION:\s*\**\s*(ACCEPT|REJECT|REWORK)\b[\s*\-:–—]*(.*)", text, re.I))
+        if not m:
+            self.log("review.no_decision", args={"task": task_id})
+            return
+        decision, reason = m[-1].group(1).upper(), m[-1].group(2).strip()
+        notes = (reason or "") + "\n---\n" + text[-1500:]
+        out = C.review_record(self.ctx, self.pid, task_id, decision, notes.strip(), "code-reviewer")
+        self.log("review.recorded_from_text", args={"task": task_id, "decision": decision}, result=out)
 
     def _trace(self, agent: str, label: str, res: Dict[str, Any]) -> None:
         """Optional Langfuse generation per agent session (no-op without LANGFUSE_* env)."""
@@ -349,6 +373,8 @@ class Supervisor:
                         result = self._block("model provider unavailable after retries and fallbacks: "
                                              + "; ".join(res.get("errors") or [])[:150])
                         break
+                    if action.get("record_review") is not None:
+                        self._record_review_from_text(action["record_review"].get("task_id"), res)
                     for c in action.get("then") or []:
                         self._run_cli(c)
                 elif typ == "self":

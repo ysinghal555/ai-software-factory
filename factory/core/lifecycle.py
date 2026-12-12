@@ -577,7 +577,9 @@ class Lifecycle:
                         f"`{CLI} test run --project {pid} --suite unit` to see the tests. Then record your "
                         f"decision yourself:\n{CLI} review record --project {pid} --decision ACCEPT|REJECT "
                         f"--notes \"<specific findings, file:line>\"\nREJECT only for real defects; each "
-                        f"finding becomes a defect that an engineer fixes."),
+                        f"finding becomes a defect that an engineer fixes.\nYour final message MUST end with "
+                        f"exactly one line: 'DECISION: ACCEPT' or 'DECISION: REJECT - <findings>'."),
+                    "record_review": {"task_id": None},
                     "then": []}
         if phase == "qa":
             if not self._qa_tests_exist(pid):
@@ -692,7 +694,10 @@ class Lifecycle:
                     f"security, unwired UI controls, hard-coded hosts/ports. Do NOT modify files (the "
                     f"factory detects changes and invalidates the review). Record your decision yourself:\n"
                     f"{CLI} review record --project {pid} --task {t['task_id']} --decision ACCEPT|REJECT "
-                    f"--notes \"<specific reasons, file:line>\""),
+                    f"--notes \"<specific reasons, file:line>\"\n"
+                    f"Your final message MUST end with exactly one line: 'DECISION: ACCEPT' or "
+                    f"'DECISION: REJECT - <reasons>'."),
+                "record_review": {"task_id": t["task_id"]},
                 "then": []}
 
     def _fix_defect_action(self, pid: str, d: Dict[str, Any]) -> Dict[str, Any]:

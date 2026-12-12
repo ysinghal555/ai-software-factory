@@ -113,6 +113,23 @@ class SupervisorTests(unittest.TestCase):
             holder.kill()
             clear_lease(fconfig.state_dir(), self.pid)
 
+    def test_review_decision_line_is_recorded_only_when_explicit(self):
+        import json
+        from quality_gates.artifacts import fingerprint
+        ws = self.state.get_project(self.pid)["workspace_path"]
+        for tid in ("T-a", "T-b"):
+            self.state.create_task({"task_id": tid, "project_id": self.pid, "description": "x",
+                                    "agent": "backend-engineer", "execution_mode": "REAL"})
+            self.state.mark_implemented(tid, json.dumps({"fingerprint": fingerprint(ws), "passed": 3}))
+        sup = self._sup(lambda *a, **k: {}, max_iterations=1)
+        sup._record_review_from_text("T-a", {"text_full": "Looks good overall.\nDECISION: ACCEPT"})
+        self.assertEqual(self.state.get_task("T-a")["status"], "complete")
+        sup._record_review_from_text("T-b", {"text_full": "I think this is acceptable."})
+        self.assertEqual(self.state.get_task("T-b")["status"], "implemented")  # no explicit line -> nothing
+        sup._record_review_from_text("T-b", {"text_full": "DECISION: REJECT - app/main.py:12 missing validation"})
+        t = self.state.get_task("T-b")
+        self.assertEqual((t["status"], t["review_cycles"]), ("in_progress", 1))
+
 
 if __name__ == "__main__":
     unittest.main()
