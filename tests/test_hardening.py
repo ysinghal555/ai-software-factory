@@ -136,6 +136,7 @@ class _MockFloor(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(n)
         time.sleep(self.delay)
         _MockFloor.received.append({"auth": self.headers.get("Authorization"), "path": self.path,
+                                    "ua": self.headers.get("User-Agent"),
                                     "body": json.loads(body), "size": n})
         self.send_response(self.status)
         self.end_headers()
@@ -182,6 +183,8 @@ class FloorTests(unittest.TestCase):
         self.assertNotIn("status", bodies[2])
         self.assertTrue(all(m["auth"] == "Bearer ft_secret_token_123" for m in _MockFloor.received))
         self.assertTrue(all(m["size"] <= 32 * 1024 for m in _MockFloor.received))
+        # Cloudflare blocks the default "Python-urllib/x.y" agent (403, error 1010)
+        self.assertTrue(all((m["ua"] or "").startswith("ai-software-factory/") for m in _MockFloor.received))
 
     def test_pipeline_resent_when_endpoint_changes(self):
         from core import config as fconfig
