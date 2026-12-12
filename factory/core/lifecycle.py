@@ -115,6 +115,14 @@ class Lifecycle:
         from quality_gates.artifacts import has_ui_files
         return self.interface(pid) == "web-ui" or has_ui_files(self.ws(pid))
 
+    def pending_human(self, pid: str) -> Optional[Dict[str, Any]]:
+        """A real open question (escalation) a person must answer. A change request is human input
+        that is already decided ("worked into the run"); it never makes the run wait."""
+        row = self.state.conn.execute(
+            "SELECT * FROM interventions WHERE project_id = ? AND response IS NULL AND decision IS NULL",
+            (pid,)).fetchone()
+        return dict(row) if row else None
+
     def open_defects(self, pid: str, severities=ACTIVE_DEFECT_SEVERITIES) -> List[Dict[str, Any]]:
         rows = self.state.conn.execute(
             "SELECT * FROM defects WHERE project_id = ? AND status = 'open' ORDER BY created_at",
@@ -484,11 +492,7 @@ class Lifecycle:
         if p.get("status") == "delivered":
             return self._result(pid, "DONE", "delivery", {"type": "done",
                                 "summary": "Project delivered."})
-        pending_human = self.state.conn.execute(
-            # Only a real open question (escalation) waits for a human. A change request is human
-            # input that is already decided ("worked into the run"); it must not stop the run.
-            "SELECT * FROM interventions WHERE project_id = ? AND response IS NULL AND decision IS NULL",
-            (pid,)).fetchone()
+        pending_human = self.pending_human(pid)
         if pending_human:
             self.activity(pid, f"Waiting on human: {pending_human['reason'][:150]}", "waiting_on_human")
             return self._result(pid, "WAITING_HUMAN", self.current_phase(pid), {

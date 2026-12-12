@@ -32,6 +32,7 @@ DEFAULTS: Dict[str, Any] = {
         "stall_iterations": 4,
         "provider_retry_attempts": 4,
         "provider_retry_base_seconds": 15,
+        "human_wait_minutes": 120,
     },
     "limits": {
         "max_task_attempts": 3,

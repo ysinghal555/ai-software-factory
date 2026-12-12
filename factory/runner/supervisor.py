@@ -187,6 +187,9 @@ class Supervisor:
         self.model_idx = 0
         self.runner = runner
         self.sleep = sleep
+        self.human_wait = float(sv.get("human_wait_minutes", 120)) * 60
+        self.human_poll_s = 30.0
+        self._waited = 0.0
         self.root = fconfig.factory_root()
         self.ws = self.st.get_project(project_id)["workspace_path"]
         self._stop = threading.Event()
@@ -238,6 +241,24 @@ class Supervisor:
                 m[k] = m.get(k, 0.0) + v
         self.st.conn.execute("UPDATE projects SET usage_stream=? WHERE project_id=?", (json.dumps(acc), self.pid))
         self.st.conn.commit()
+
+    def _wait_for_human(self) -> bool:
+        """A real open question: keep the run alive (lease + heartbeat show waiting_on_human) and
+        continue as soon as it is answered (`cli.py respond`). Returns False after the wait budget."""
+        from observability import heartbeat as hb
+        limit = self.human_wait
+        t0 = time.time()
+        self._waited = 0.0
+        self.log("human.wait", args={"limit_min": limit / 60})
+        while time.time() - t0 < limit:
+            if not self.lc.pending_human(self.pid):
+                self._waited = time.time() - t0
+                self.log("human.answered", result={"waited_s": round(self._waited)})
+                return True
+            hb.ensure_running(self.pid)
+            self.sleep(self.human_poll_s)
+        self._waited = time.time() - t0
+        return False
 
     def _done_check(self, action: Dict[str, Any]) -> Optional[Callable[[], bool]]:
         """The factory's own state says a delegated job is finished: an engineer's task left
@@ -390,6 +411,9 @@ class Supervisor:
                 self.log("iteration", args={"n": it, "phase": nx["phase"]},
                          result={"status": status, "action": action.get("type"),
                                  "agent": action.get("agent"), "summary": action.get("summary")})
+                if status == "WAITING_HUMAN" and self._wait_for_human():
+                    t_start += self._waited  # time spent waiting for a person is not work time
+                    continue  # answered: carry on by itself, no restart needed
                 if status in ("DONE", "BLOCKED", "WAITING_HUMAN"):
                     result = {"status": status, "phase": nx["phase"], "summary": action.get("summary")}
                     break

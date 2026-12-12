@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -209,6 +210,42 @@ class SupervisorTests(unittest.TestCase):
         u2 = compute_usage(self.state, self.pid, self.tmp, live=polluted)
         self.assertEqual({m["model"]: m["input_tokens"] for m in u2["by_model"]}["qwen3-coder-next"], 1500)
         self.assertEqual(u2["llm_calls"], 8)
+
+    def test_waits_for_an_answer_then_continues_without_restart(self):
+        from core import commands as C
+        from runner.supervisor import Supervisor
+        C.name_project(self.ctx, self.pid, "tiny-notes-page", "A tiny page to keep short notes.")
+        iid = C.escalate(self.ctx, self.pid, "Which payment provider is required?")["intervention_id"]
+        seen = []
+
+        def answer_while_waiting(seconds):  # the person answers during the supervisor's wait
+            seen.append(seconds)
+            C.respond(self.ctx, self.pid, iid, "Stripe")
+
+        def runner(agent, model, message, log, title, timeout, cwd):
+            seen.append(agent)
+            return {"provider_error": False, "usage": {}}
+
+        sup = Supervisor(self.ctx, self.pid, "prov/main-model", runner=runner, sleep=answer_while_waiting,
+                         max_iterations=2)
+        sup.stall_limit = 10
+        res = sup.run()
+        self.assertNotEqual(res.get("status"), "WAITING_HUMAN", res)
+        self.assertIn(30.0, seen)                      # it waited (polled) ...
+        self.assertTrue(any(isinstance(x, str) for x in seen))  # ... then delegated the next step
+        acts = [json.loads(l)["action"] for l in open(os.path.join(
+            self.state.get_project(self.pid)["workspace_path"], ".factory", "logs", "audit.jsonl"), encoding="utf-8")]
+        self.assertIn("human.answered", acts)
+
+    def test_unanswered_question_ends_the_run_after_the_wait_budget(self):
+        from core import commands as C
+        from runner.supervisor import Supervisor
+        C.escalate(self.ctx, self.pid, "Need the production database password")
+        sup = Supervisor(self.ctx, self.pid, "prov/main-model", runner=lambda *a: self.fail("no agent"),
+                         sleep=lambda s: None, max_iterations=3)
+        sup.human_wait = 0.05
+        res = sup.run()
+        self.assertEqual(res["status"], "WAITING_HUMAN")
 
 
 if __name__ == "__main__":
