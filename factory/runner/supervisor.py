@@ -261,7 +261,8 @@ class Supervisor:
                 self._waited = time.time() - t0
                 self.log("human.answered", result={"waited_s": round(self._waited)})
                 return True
-            hb.ensure_running(self.pid)
+            if _heartbeat_on():
+                hb.ensure_running(self.pid)
             self.sleep(self.human_poll_s)
         self._waited = time.time() - t0
         return False
