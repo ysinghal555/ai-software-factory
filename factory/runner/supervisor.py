@@ -33,6 +33,11 @@ from core.state import FactoryState
 from observability import usage as usage_mod
 from observability.floor_reporter import clear_lease, write_lease
 
+# The provider rejected the credentials: retrying cannot help (found live: a revoked NVIDIA key
+# gave 8 sessions of "403 Authorization failed", reported as "no progress at analysis").
+AUTH_ERROR_HINTS = ("provider.auth", "authorization failed", "unauthorized", "invalid api key",
+                    "incorrect api key", "invalid_api_key", "authentication failed", "forbidden")
+
 PROVIDER_ERROR_HINTS = ("429", "rate limit", "ratelimit", "too many requests", "overloaded", "503",
                         "502", "504", "econnreset", "etimedout", "socket hang up", "provider error",
                         "service unavailable", "connection error", "fetch failed")
@@ -135,11 +140,13 @@ def run_opencode(agent: str, model: str, message: str, log_path: str, title: str
         code = -1
         errors.append(f"{type(e).__name__}: {e}")
     blob = " ".join(errors).lower()
-    provider_error = (code != 0 or (not texts and tools == 0)) and any(h in blob for h in PROVIDER_ERROR_HINTS)
+    failed = code != 0 or (not texts and tools == 0)
+    auth_error = failed and any(h in blob for h in AUTH_ERROR_HINTS)
+    provider_error = failed and (auth_error or any(h in blob for h in PROVIDER_ERROR_HINTS))
     return {"exit_code": code, "session": session, "usage": usage, "tool_calls": tools,
             "text_tail": "\n".join(texts)[-1500:], "text_full": "\n".join(texts)[-20000:], "errors": errors[-5:], "timed_out": timed_out,
             "stopped_when_done": stopped_done,
-            "provider_error": provider_error, "seconds": round(time.time() - t0, 1), "log": log_path}
+            "provider_error": provider_error, "auth_error": auth_error, "seconds": round(time.time() - t0, 1), "log": log_path}
 
 
 def model_check(model: str) -> Dict[str, Any]:
@@ -247,6 +254,15 @@ class Supervisor:
                 m[k] = m.get(k, 0.0) + v
         self.st.conn.execute("UPDATE projects SET usage_stream=? WHERE project_id=?", (json.dumps(acc), self.pid))
         self.st.conn.commit()
+
+    def _provider_block_reason(self, res: Dict[str, Any]) -> str:
+        if res.get("auth_error"):
+            prov = self.model.split("/", 1)[0]
+            env = {"nvidia": "NVIDIA_API_KEY", "buildathon": "BUILDATHON_LLM_API_KEY"}.get(prov, "the provider's API key")
+            return (f"model provider rejected the API key for {self.model} (authorization failed) - "
+                    f"check {env}, or run with another --model")
+        return ("model provider unavailable after retries and fallbacks: "
+                + "; ".join(res.get("errors") or [])[:150])
 
     def _wait_for_human(self) -> bool:
         """A real open question: keep the run alive (lease + heartbeat show waiting_on_human) and
@@ -358,6 +374,8 @@ class Supervisor:
             if not res.get("provider_error"):
                 return res
             attempt += 1
+            if res.get("auth_error"):
+                attempt = self.retry_attempts  # a rejected key never recovers by waiting
             if attempt >= self.retry_attempts:
                 if self.model_idx + 1 < len(self.models):
                     self.model_idx += 1
@@ -443,8 +461,7 @@ class Supervisor:
                                       action.get("summary") or action["agent"],
                                       done_check=self._done_check(action))
                     if res.get("provider_error"):
-                        result = self._block("model provider unavailable after retries and fallbacks: "
-                                             + "; ".join(res.get("errors") or [])[:150])
+                        result = self._block(self._provider_block_reason(res))
                         break
                     if action.get("record_review") is not None:
                         self._record_review_from_text(action["record_review"].get("task_id"), res)
@@ -464,7 +481,7 @@ class Supervisor:
                                f"directory. Never ask questions.\n\n{action['instruction']}")
                         res = self._agent("factory-orchestrator", msg, it, action.get("summary") or "orchestrator")
                         if res.get("provider_error"):
-                            result = self._block("model provider unavailable after retries and fallbacks")
+                            result = self._block(self._provider_block_reason(res))
                             break
                 elif typ == "blocked":
                     result = self._block(action.get("summary") or "blocked")

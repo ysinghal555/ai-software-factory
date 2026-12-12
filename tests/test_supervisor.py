@@ -266,6 +266,43 @@ class SupervisorTests(unittest.TestCase):
         eng = self.ctx.lc._engineer_action(self.pid, self.state.get_task("DB"))["instruction"]
         self.assertIn("Do not build work planned for these other tasks", eng)
 
+    def test_rejected_api_key_blocks_at_once_with_a_clear_reason(self):
+        from core import commands as C
+        from runner.supervisor import Supervisor
+        C.name_project(self.ctx, self.pid, "tiny-notes-page", "A tiny page to keep short notes.")
+        calls = []
+
+        def runner(agent, model, message, log, title, timeout, cwd):
+            calls.append(model)
+            return {"exit_code": 1, "tool_calls": 0, "usage": {}, "provider_error": True, "auth_error": True,
+                    "errors": ['{"type": "provider.auth", "message": "Authorization failed", "status": 403}']}
+
+        cfg = self.ctx.cfg
+        cfg["fallback_models"] = []
+        sup = Supervisor(self.ctx, self.pid, "nvidia/nvidia/nemotron-x", runner=runner, sleep=lambda s: None,
+                         max_iterations=10)
+        res = sup.run()
+        self.assertEqual(res["status"], "BLOCKED")
+        self.assertIn("rejected the API key", res["summary"])
+        self.assertIn("NVIDIA_API_KEY", res["summary"])
+        self.assertEqual(len(calls), 1)  # no pointless retries on a rejected key
+
+    def test_runner_classifies_auth_errors(self):
+        import sys as _s
+        from core import config as fconfig
+        from runner import supervisor as sv
+        cwd = os.path.join(self.tmp, "fakebin2")
+        os.makedirs(cwd)
+        with open(os.path.join(cwd, "run"), "w") as f:
+            f.write('import json,sys\nprint(json.dumps({"type":"error","error":{"type":"provider.auth","message":"Authorization failed","status":403}}))\nsys.exit(1)\n')
+        orig = fconfig.opencode_bin
+        fconfig.opencode_bin = lambda: _s.executable
+        try:
+            res = sv.run_opencode("x", "m/m", "msg", os.path.join(self.tmp, "a.jsonl"), "t", 60, cwd)
+        finally:
+            fconfig.opencode_bin = orig
+        self.assertTrue(res["auth_error"] and res["provider_error"], res)
+
 
 if __name__ == "__main__":
     unittest.main()
