@@ -189,6 +189,27 @@ class SupervisorTests(unittest.TestCase):
         finally:
             fconfig.opencode_bin = orig
 
+    def test_heartbeat_usage_is_per_project_with_one_name_per_model(self):
+        import json
+        from observability.floor_reporter import compute_usage
+        f = lambda i, o, n: {"input_tokens": i, "output_tokens": o, "cache_read_tokens": 0, "llm_calls": n, "cost_usd": 0}
+        stream = {"buildathon/qwen3-coder-next": f(1000, 10, 4), "nvidia/nvidia/nemotron-x": f(500, 5, 2)}
+        polluted = {"qwen3-coder-next": f(9_000_000, 90, 99)}  # dir-wide stats incl. other projects
+        self.state.conn.execute("UPDATE projects SET usage_stream=?, usage_last=?, usage_baseline='{}' WHERE project_id=?",
+                                (json.dumps(stream), json.dumps(polluted), self.pid))
+        self.state.conn.commit()
+        u = compute_usage(self.state, self.pid, self.tmp, live=polluted)
+        by = {m["model"]: m for m in u["by_model"]}
+        self.assertEqual(set(by), {"qwen3-coder-next", "nvidia/nemotron-x"})
+        self.assertEqual(by["qwen3-coder-next"]["input_tokens"], 1000)
+        self.assertEqual(u["llm_calls"], 6)
+        stream["buildathon/qwen3-coder-next"] = f(1500, 20, 6)  # grows -> grows
+        self.state.conn.execute("UPDATE projects SET usage_stream=? WHERE project_id=?", (json.dumps(stream), self.pid))
+        self.state.conn.commit()
+        u2 = compute_usage(self.state, self.pid, self.tmp, live=polluted)
+        self.assertEqual({m["model"]: m["input_tokens"] for m in u2["by_model"]}["qwen3-coder-next"], 1500)
+        self.assertEqual(u2["llm_calls"], 8)
+
 
 if __name__ == "__main__":
     unittest.main()

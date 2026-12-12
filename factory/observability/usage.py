@@ -81,8 +81,19 @@ def merge_max(*sources: Optional[Dict[str, Dict[str, float]]]) -> Dict[str, Dict
 
 
 def _short(mid: str) -> str:
-    # 'nvidia/nemotron-3.5-super-vl-120b-a12b' -> keep as is (already provider-qualified)
-    return mid
+    """One name per model: drop the OpenCode provider prefix ('buildathon/qwen3-coder-next' ->
+    'qwen3-coder-next', 'nvidia/nvidia/nemotron-x' -> 'nvidia/nemotron-x'), which is also the id
+    `opencode stats` reports, so the same model never appears twice on the board."""
+    return mid.split("/", 1)[1] if "/" in mid else mid
+
+
+def normalize(totals: Dict[str, Dict[str, float]]) -> Dict[str, Dict[str, float]]:
+    out: Dict[str, Dict[str, float]] = {}
+    for mid, v in (totals or {}).items():
+        cur = out.setdefault(_short(mid), {f: 0.0 for f in FIELDS})
+        for f in FIELDS:
+            cur[f] += float(v.get(f, 0.0))
+    return out
 
 
 def to_floor(totals: Dict[str, Dict[str, float]]) -> Optional[Dict[str, Any]]:
@@ -90,9 +101,9 @@ def to_floor(totals: Dict[str, Dict[str, float]]) -> Optional[Dict[str, Any]]:
         return None
     by_model = []
     calls = 0
-    for mid, v in sorted(totals.items()):
+    for mid, v in sorted(totals.items()):  # callers pass normalize()d totals
         entry: Dict[str, Any] = {
-            "model": _short(mid),
+            "model": mid,
             "input_tokens": int(v["input_tokens"]),
             "output_tokens": int(v["output_tokens"]),
             "cache_read_tokens": int(v["cache_read_tokens"]),

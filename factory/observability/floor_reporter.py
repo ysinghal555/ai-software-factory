@@ -74,16 +74,23 @@ def clear_lease(state_dir: str, project_id: str) -> None:
 def compute_usage(state, project_id: str, factory_root: str,
                   live: Optional[Dict[str, Dict[str, float]]] = None) -> Optional[Dict[str, Any]]:
     p = state.get_project(project_id) or {}
-    baseline = json.loads(p.get("usage_baseline") or "{}")
-    stream = json.loads(p.get("usage_stream") or "{}")
-    current = live if live is not None else usage_mod.read_opencode_stats(factory_root)
-    from_stats = usage_mod.delta(current, baseline) if current is not None and baseline is not None else {}
-    merged = usage_mod.merge_max(from_stats, stream)
-    # Never report a decrease (guide: running totals).
-    last = json.loads(p.get("usage_last") or "{}")
+    stream = usage_mod.normalize(json.loads(p.get("usage_stream") or "{}"))
+    if stream:
+        # Exact and per-project: every session the supervisor ran for THIS project. `opencode
+        # stats` is directory-wide (other projects' and people's sessions leak in), so it is
+        # only a fallback for runs without a supervisor stream.
+        merged = stream
+    else:
+        baseline = json.loads(p.get("usage_baseline") or "{}")
+        current = live if live is not None else usage_mod.read_opencode_stats(factory_root)
+        merged = usage_mod.normalize(usage_mod.delta(current, baseline)
+                                     if current is not None and baseline is not None else {})
+    # Running totals never decrease (guide). usage_last only ever held stream-or-stats values
+    # under the same normalized names, so merging keeps totals monotonic.
+    last = json.loads(p.get("usage_last_v2") or "{}")
     merged = usage_mod.merge_max(merged, last)
     try:
-        state.conn.execute("UPDATE projects SET usage_last = ? WHERE project_id = ?",
+        state.conn.execute("UPDATE projects SET usage_last_v2 = ? WHERE project_id = ?",
                            (json.dumps(merged), project_id))
         state.conn.commit()
     except Exception:  # noqa: BLE001

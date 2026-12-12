@@ -200,6 +200,7 @@ class FactoryState:
             "usage_baseline": "TEXT",
             "usage_stream": "TEXT",
             "usage_last": "TEXT",
+            "usage_last_v2": "TEXT",  # normalized names; replaces usage_last (polluted by dir-wide stats)
             "model": "TEXT",
             "is_ui": "INTEGER",
             "name_attempts": "INTEGER DEFAULT 0",
