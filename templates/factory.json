@@ -1,0 +1,11 @@
+{
+  "stack": "python-fastapi + vanilla html/js",
+  "app": {
+    "start": "{python} -m uvicorn app.main:app --host 127.0.0.1 --port {port}",
+    "health": "/api/health",
+    "url": "/"
+  },
+  "ui": {
+    "crawl_ignore": []
+  }
+}

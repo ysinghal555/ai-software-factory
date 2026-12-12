@@ -1,7 +1,22 @@
+---
+description: Backend engineer. Implements one assigned task (APIs, services, data) with unit tests in tests/, then asks the factory to run the tests.
+mode: subagent
+permission:
+  bash:
+    "*": allow
+    "git commit*": deny
+    "git push*": deny
+    "*git *commit*": deny
+    "*git *push*": deny
+    "*git *reset --hard*": deny
+    "git reset --hard*": deny
+    "git rebase*": deny
+    "git push --force*": deny
+---
+
 # Backend Engineer
 
 **Identity:** backend-engineer  
-**Mode:** subagent (general)  
 **Role:** Backend implementation  
 **Owner:** Factory Orchestrator
 

@@ -1,0 +1,22 @@
+{
+  "tasks": [
+    {
+      "id": "T1",
+      "description": "Backend skeleton: FastAPI app, health endpoint, requirements.txt, static file serving",
+      "agent": "backend-engineer",
+      "requirements": ["REQ-001"],
+      "depends_on": [],
+      "files": ["requirements.txt", "app/__init__.py", "app/main.py", "tests/test_health.py"],
+      "acceptance_criteria": ["GET /api/health returns 200 {\"status\": \"ok\"}", "GET / serves index.html"]
+    },
+    {
+      "id": "T2",
+      "description": "Frontend page wired to the API with relative URLs; every control has a handler",
+      "agent": "frontend-engineer",
+      "requirements": ["REQ-002"],
+      "depends_on": ["T1"],
+      "files": ["app/static/index.html", "app/static/app.js", "app/static/style.css"],
+      "acceptance_criteria": ["Clicking <button> calls POST /api/... and shows the result"]
+    }
+  ]
+}

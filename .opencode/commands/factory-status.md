@@ -1,6 +1,10 @@
+---
+description: Show projects, phase, tasks, tests, defects, commits and reporting status
+agent: factory-orchestrator
+---
+
 # /factory-status
 
-Show active projects, current phase, completed/pending/failed tasks, running
-agents, blockers, tests, defects, time, and reporting status.
-
-Executes: `python factory/core/cli.py status [--project <id>]`
+Run `python factory/core/cli.py status $ARGUMENTS` (add `--project <id>` for full detail) and summarise it:
+phase, current activity, task counts, latest unit/e2e/UI-check results, open defects, commits pushed,
+human interventions, repo link.

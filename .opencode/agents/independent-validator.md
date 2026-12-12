@@ -1,7 +1,25 @@
+---
+description: Independent validator. Compares the delivered app with the verbatim problem statement and requirements using executed test evidence, and writes VALIDATION_REPORT.md with Verdict PASS, FAIL or BLOCKED.
+mode: subagent
+permission:
+  edit:
+    "*": deny
+    "*VALIDATION_REPORT.md": allow
+  bash:
+    "*": allow
+    "git commit*": deny
+    "git push*": deny
+    "*git *commit*": deny
+    "*git *push*": deny
+    "*git *reset --hard*": deny
+    "git reset --hard*": deny
+    "git rebase*": deny
+    "git push --force*": deny
+---
+
 # Independent Validator
 
 **Identity:** independent-validator  
-**Mode:** subagent (general)  
 **Role:** Final independent validation  
 **Owner:** Factory Orchestrator
 

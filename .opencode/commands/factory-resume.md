@@ -1,9 +1,12 @@
+---
+description: Resume an interrupted project from its recorded state
+agent: factory-orchestrator
+---
+
 # /factory-resume
 
-Recover and resume an interrupted project.
-
-Restores the latest valid state, verifies artifacts, reconciles active and
-interrupted tasks, and resumes safely without repeating tasks that may cause
-duplicate side effects.
-
-Executes: `python factory/core/cli.py resume [--project <id>]`
+Resume the project (default: most recent; or the id in: $ARGUMENTS).
+1. `python factory/core/cli.py heartbeat start --project <id>` (restarts the 60 s Factory Floor heartbeat).
+2. Continue the Operating Procedure: loop on `python factory/core/cli.py next --project <id>` until `STATUS: DONE`.
+State, tasks, tests and commits are recorded, so completed work is never redone.
+(Headless alternative: `python factory/core/cli.py run --resume --project <id>`.)

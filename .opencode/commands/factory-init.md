@@ -1,15 +1,10 @@
+---
+description: Validate factory readiness: agents, config, model, tools, GitHub, reporting
+agent: factory-orchestrator
+---
+
 # /factory-init
 
-Validate factory readiness.
-
-Performs these checks and reports PASS/FAIL for each:
-- Factory configuration (opencode.jsonc) present
-- Agents directory present with factory-orchestrator.md
-- Commands directory present with all required commands
-- State DB accessible (SQLite)
-- NVIDIA_API_KEY set
-- Orchestration engine importable
-
-Executes: `python factory/core/cli.py init`
-
-Exit code 0 = READY, non-zero = NOT READY.
+Run `python factory/core/cli.py init $ARGUMENTS` and show the result.
+For every FAIL line, explain the fix. To prove a model can drive the factory (real tool call), also run
+`python factory/core/cli.py models check` (add `--model provider/model` to test another model).

@@ -1,9 +1,9 @@
+---
+description: Generate the structured progress report (also written to PROGRESS_REPORT.json)
+agent: factory-orchestrator
+---
+
 # /factory-report
 
-Generate the current structured progress report.
-
-Includes: project ID, run ID, phase, status, current task, completed/pending/
-failed tasks, running agents, blockers, test counts, defects, git state,
-elapsed time, quality gate status, change requests, human interventions.
-
-Executes: `python factory/core/cli.py report [--project <id>]`
+Run `python factory/core/cli.py report $ARGUMENTS` and present the report: phases, tasks, tests, defects,
+commits, delivery blockers and the current Factory Floor heartbeat payload.

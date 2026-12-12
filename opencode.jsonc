@@ -1,18 +1,15 @@
 {
+  // Factory OpenCode config. Only keys OpenCode understands live here; factory settings
+  // (model choice, limits, git, reporting) are in factory/config.json. Secrets come from
+  // environment variables only ({env:...}); never put a key in this file.
   "$schema": "https://opencode.ai/config.json",
-  "factory": {
-    "id": "ai-software-factory",
-    "name": "Autonomous AI Software Factory",
-    "version": "0.1.0",
-    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
-    "provider": "nvidia-nim",
-    "primary_agent": "factory-orchestrator",
-    "orchestration_engine": "factory/core/cli.py",
-    "state_db": "factory/state/factory.db",
-    "event_log": "factory/state/events.jsonl",
-    "workspaces_dir": "workspaces"
-  },
+
+  // Default model for interactive sessions. Headless runs pick the model with
+  // `cli.py run --model provider/model`, the FACTORY_MODEL env var, or factory/config.json.
+  "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+
   "provider": {
+    // NVIDIA NIM (OpenAI-compatible). Needs NVIDIA_API_KEY.
     "nvidia": {
       "npm": "@ai-sdk/openai-compatible",
       "name": "NVIDIA NIM",
@@ -21,21 +18,59 @@
         "apiKey": "{env:NVIDIA_API_KEY}"
       },
       "models": {
+        "nvidia/nemotron-3.5-super-vl-120b-a12b": { "name": "Nemotron 3.5 Super VL 120B A12B" },
         "nvidia/nemotron-3.5-lightning-30b-a3b": { "name": "Nemotron 3.5 Lightning 30B" },
-        "nvidia/nemotron-3-ultra-550b-a55b": { "name": "Nemotron 3 Ultra 550B" }
+        "nvidia/nemotron-3-ultra-550b-a55b": { "name": "Nemotron 3 Ultra 550B" },
+        "z-ai/glm-5.3-flash": { "name": "GLM 5.3 Flash" }
+      }
+    },
+    // Buildathon shared endpoint (OpenAI-compatible). Needs BUILDATHON_LLM_API_KEY.
+    "buildathon": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Buildathon",
+      "options": {
+        "baseURL": "https://tokens.therixai.com/v1",
+        "apiKey": "{env:BUILDATHON_LLM_API_KEY}"
+      },
+      "models": {
+        "qwen3-coder-next": { "name": "Qwen3 Coder Next", "limit": { "context": 131072, "output": 16384 } }
+      }
+    },
+    // Any local open model through Ollama (`ollama serve`); use --model ollama/<name>.
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama (local)",
+      "options": { "baseURL": "http://localhost:11434/v1" },
+      "models": {
+        "qwen2.5-coder:32b": { "name": "Qwen2.5 Coder 32B (local)" },
+        "llama3.3:70b": { "name": "Llama 3.3 70B (local)" }
+      }
+    },
+    // Any other OpenAI-compatible server (vLLM, LM Studio, TGI, llama.cpp):
+    // set OPENAI_COMPAT_BASE_URL / OPENAI_COMPAT_API_KEY and add the served model id below.
+    "openai-compatible": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "OpenAI-compatible (custom)",
+      "options": {
+        "baseURL": "{env:OPENAI_COMPAT_BASE_URL}",
+        "apiKey": "{env:OPENAI_COMPAT_API_KEY}"
+      },
+      "models": {
+        "default": { "name": "Custom served model" }
       }
     }
   },
-  "safety": {
-    "no_commit_without_auth": true,
-    "no_remote_push": true,
-    "no_destructive_db": true,
-    "no_secret_logging": true
-  },
-  "reporting": {
-    "enabled": false,
-    "interval_seconds": 60,
-    "local_event_log": true,
-    "retry_backoff": "bounded_exponential"
+
+  // Safety rails for every agent (agents add their own, stricter rules).
+  "permission": {
+    "bash": {
+      "*": "allow",
+      "git commit*": "deny",
+      "git push*": "deny",
+      "*git *commit*": "deny",
+      "*git *push*": "deny",
+      "git reset --hard*": "deny",
+      "rm -rf /*": "deny"
+    }
   }
 }

@@ -1,7 +1,28 @@
+---
+description: QA engineer. Writes integration tests and Playwright browser tests (only under tests/ and e2e/), runs every suite through the factory, and files defects.
+mode: subagent
+permission:
+  edit:
+    "*": deny
+    "*tests/*": allow
+    "*tests\\*": allow
+    "*e2e/*": allow
+    "*e2e\\*": allow
+  bash:
+    "*": allow
+    "git commit*": deny
+    "git push*": deny
+    "*git *commit*": deny
+    "*git *push*": deny
+    "*git *reset --hard*": deny
+    "git reset --hard*": deny
+    "git rebase*": deny
+    "git push --force*": deny
+---
+
 # QA Engineer
 
 **Identity:** qa-engineer  
-**Mode:** subagent (general)  
 **Role:** Quality assurance & test execution  
 **Owner:** Factory Orchestrator
 

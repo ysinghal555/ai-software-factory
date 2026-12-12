@@ -1,7 +1,22 @@
+---
+description: Business analyst. Writes requirements.md (classified REQ-### items with acceptance criteria, UI workflows, traceability) and scenarios.md from the verbatim problem statement.
+mode: subagent
+permission:
+  bash:
+    "*": allow
+    "git commit*": deny
+    "git push*": deny
+    "*git *commit*": deny
+    "*git *push*": deny
+    "*git *reset --hard*": deny
+    "git reset --hard*": deny
+    "git rebase*": deny
+    "git push --force*": deny
+---
+
 # Business Analyst (BA)
 
 **Identity:** business-analyst  
-**Mode:** subagent (general)  
 **Role:** Requirements analysis & problem understanding  
 **Owner:** Factory Orchestrator
 

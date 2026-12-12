@@ -1,7 +1,22 @@
+---
+description: Solution architect. Writes architecture.md, factory.json (app start/health commands) and tasks.json (dependency-ordered tasks covering every requirement).
+mode: subagent
+permission:
+  bash:
+    "*": allow
+    "git commit*": deny
+    "git push*": deny
+    "*git *commit*": deny
+    "*git *push*": deny
+    "*git *reset --hard*": deny
+    "git reset --hard*": deny
+    "git rebase*": deny
+    "git push --force*": deny
+---
+
 # Solution Architect
 
 **Identity:** solution-architect  
-**Mode:** subagent (general)  
 **Role:** Architecture & technical design  
 **Owner:** Factory Orchestrator
 
