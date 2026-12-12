@@ -33,6 +33,8 @@ _SECRET_PATTERNS = [
     re.compile(r"ft_[A-Za-z0-9_\-]{8,}"),
     re.compile(r"llm_[A-Za-z0-9]{20,}"),
     re.compile(r"AKIA[0-9A-Z]{16}"),
+    # JWTs (registry / API tokens): header.payload.signature, base64url, header+payload start "eyJ"
+    re.compile(r"eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"),
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-]{8,}"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
 ]

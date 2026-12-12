@@ -310,6 +310,16 @@ class PublisherTests(unittest.TestCase):
         self.assertFalse(r["committed"])
         self.assertTrue(r.get("blocked"))
 
+    def test_jwt_blocks_commit_and_is_redacted(self):
+        jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyMTIzIn0.c2lnbmF0dXJlLXZhbHVlLXg"  # fake
+        self.assertTrue(audit.contains_secret(f"//registry/:_authToken={jwt}"))
+        self.assertNotIn(jwt, audit.redact(f"token {jwt} here"))
+        self.assertFalse(audit.contains_secret("eyJ just text, not a token"))
+        _write(os.path.join(self.ws, "npmrc.txt"), f"//registry/:_authToken={jwt}\n")
+        r = self.pub.commit("feat: leak jwt")
+        self.assertFalse(r["committed"])
+        self.assertTrue(r.get("blocked"))
+
     def test_env_file_never_committed(self):
         _write(os.path.join(self.ws, ".env"), "X=1\n")
         _write(os.path.join(self.ws, "ok.py"), "x = 1\n")
